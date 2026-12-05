@@ -3,12 +3,14 @@ export const CHANNELS = ['app:info', 'dashboard:summary', 'settings:get', 'setti
 export type Channel = (typeof CHANNELS)[number];
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
+export type DashboardRange = 'month' | 'week';
 export interface DashboardSummary {
-  today: string;
+  today: string; rangeStart: string; plan: { name: string; price: number } | null;
   todaySales: number; todayPurchases: number; productionToday: number; cashBalance: number;
   salesChangePct: number | null; purchasesChangePct: number | null;
   assembly: StockRow[]; trade: StockRow[];
   salesTrend: { day: string; amount: number }[];
+  salesUnitsTrend: { day: string; units: number }[];
   productionTrend: { day: string; units: number }[];
   recent: { date: string; type: 'Sale' | 'Purchase' | 'Production' | 'Return'; description: string; amount: number | null }[];
   lowStock: { name: string; qty: number; min: number }[];

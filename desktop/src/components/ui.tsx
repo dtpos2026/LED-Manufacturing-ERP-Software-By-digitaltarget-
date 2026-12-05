@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { TrendingUp } from 'lucide-react';
 
 export function PageTitle({ title, sub }: { title: string; sub?: string }) {
-  return <div className="mb-5"><h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>{sub && <p className="text-muted text-sm mt-0.5">{sub}</p>}</div>;
+  return <div className="mb-5 page-title"><h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>{sub && <p className="text-muted text-sm mt-0.5">{sub}</p>}</div>;
 }
 export function Panel({ title, icon: Icon, action, children, className = '' }: { title: string; icon?: LucideIcon; action?: ReactNode; children: ReactNode; className?: string }) {
   return (

@@ -23,6 +23,8 @@ describe('dashboard summary', () => {
   it('derives party balances from opening balance', () => {
     expect(s.receivables).toEqual({ total: 41200000, parties: 1 });
     expect(s.payables).toEqual({ total: 27500000, parties: 1 });
-    expect(s.salesTrend).toHaveLength(7);
+    expect(s.salesTrend).toHaveLength(5);          // Dec 1..5 = month-to-date
+    expect(s.rangeStart).toBe('2026-12-01');
+    expect(dashboardSummary(db, '2026-12-05', 'week').salesTrend).toHaveLength(7);
   });
 });

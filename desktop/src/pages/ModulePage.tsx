@@ -1,11 +1,11 @@
 import { Construction } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
-import { NAV } from '@/components/nav';
+import { MODULES } from '@/components/nav';
 import { PageTitle } from '@/components/ui';
 
 export default function ModulePage() {
   const { pathname } = useLocation();
-  const item = NAV.find((n) => n.to === pathname);
+  const item = MODULES.find((n) => n.to === pathname);
   return (<><PageTitle title={item?.label ?? 'Module'} />
     <div className="card p-10 flex flex-col items-center text-center gap-3"><Construction size={40} className="text-primary" />
       <div className="font-bold text-lg">Scheduled for development Phase {item?.phase}</div>

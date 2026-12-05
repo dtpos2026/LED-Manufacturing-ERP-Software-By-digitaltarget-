@@ -4,7 +4,7 @@ import { useTheme } from '@/lib/theme';
 import { PageTitle, Panel } from '@/components/ui';
 import { Palette } from 'lucide-react';
 
-const PRESET_LABEL: Record<string, string> = { 'dt-purple': 'Digital Target Purple', 'vibrant-orange': 'Vibrant Orange & Black', 'vibrant-red': 'Vibrant Red', 'corporate-blue': 'Corporate Blue', 'emerald-green': 'Emerald Green', 'modern-dark': 'Modern Dark' };
+const PRESET_LABEL: Record<string, string> = { 'dt-purple': 'Digital Target Purple', 'vibrant-red': 'Vibrant Red (Light)', 'vibrant-orange-dark': 'Vibrant Orange (Dark)', 'vibrant-orange': 'Orange Simple', 'corporate-blue': 'Corporate Blue', 'emerald-green': 'Emerald Green', 'modern-dark': 'Modern Dark' };
 
 export default function Settings() {
   const { theme, setTheme, presets } = useTheme();
@@ -27,7 +27,7 @@ export default function Settings() {
           <button key={id} onClick={() => setDraft(p)} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${draft.presetId === id ? 'border-primary ring-2 ring-primary/30' : 'border-line'}`}>
             <span className="h-4 w-4 rounded-full" style={{ background: p.primary }} /><span className="h-4 w-4 rounded-full -ml-3 border border-white" style={{ background: p.secondary }} />{PRESET_LABEL[id]}</button>))}</div>
         <div className="flex gap-2 pt-2">{(['light', 'dark'] as const).map((m) => <button key={m} onClick={() => setDraft({ ...draft, mode: m })} className={`rounded-lg border px-4 py-1.5 text-sm capitalize ${draft.mode === m ? 'bg-primary text-white border-primary' : 'border-line'}`}>{m}</button>)}
-          {(['classic', 'simple'] as const).map((m) => <button key={m} onClick={() => setDraft({ ...draft, dashboardLayout: m })} className={`rounded-lg border px-4 py-1.5 text-sm capitalize ${draft.dashboardLayout === m ? 'bg-primary text-white border-primary' : 'border-line'}`}>{m} dashboard</button>)}</div>
+          </div><div className="text-sm font-semibold pt-2">Screen design</div><div className="flex gap-2">{([['vibrant-light', 'Vibrant Light'], ['vibrant-dark', 'Vibrant Dark'], ['simple', 'Simple']] as const).map(([m, l]) => <button key={m} onClick={() => setDraft({ ...draft, dashboardLayout: m })} className={`rounded-lg border px-4 py-1.5 text-sm ${draft.dashboardLayout === m ? 'bg-primary text-white border-primary' : 'border-line'}`}>{l}</button>)}</div>
       </div>
       <div className="space-y-3">{field('primary', 'Primary')}{field('secondary', 'Secondary')}{field('background', 'Background')}{field('sidebar', 'Sidebar')}{field('text', 'Text')}
         <label className="block text-sm">Application name<input value={draft.appName} onChange={(e) => setDraft({ ...draft, appName: e.target.value })} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" /></label>

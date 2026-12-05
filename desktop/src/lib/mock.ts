@@ -1,13 +1,15 @@
 import type { DashboardSummary } from '@shared/channels';
-export function mockDashboard(): DashboardSummary {
-  const days = ['2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05'];
+export function mockDashboard(range: 'month' | 'week' = 'month'): DashboardSummary {
+  const days = range === 'week' ? ['2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05'] : ['2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05'];
+  const pick = (a: number[]) => a.slice(-days.length);
   return {
-    today: '2026-12-05', todaySales: 24850000, todayPurchases: 9600000, productionToday: 1240, cashBalance: 182540000,
+    today: '2026-12-05', rangeStart: days[0], plan: { name: 'Basic Plan', price: 1200000 }, todaySales: 24850000, todayPurchases: 9600000, productionToday: 1240, cashBalance: 182540000,
     salesChangePct: 12, purchasesChangePct: 8,
     assembly: [{ name: 'Body', qty: 12500, min: 2000, unit: 'pcs' }, { name: 'Chip', qty: 15200, min: 1000, unit: 'pcs' }, { name: 'Packing', qty: 18000, min: 1000, unit: 'pcs' }, { name: 'Miscellaneous Material', qty: 7800, min: 5000, unit: 'pcs' }],
     trade: [{ name: 'LED Bulb 9W', qty: 8500, min: 1000, unit: 'pcs' }, { name: 'LED Bulb 12W', qty: 6200, min: 1000, unit: 'pcs' }, { name: 'LED Bulb 15W', qty: 4800, min: 3000, unit: 'pcs' }],
-    salesTrend: days.map((day, i) => ({ day, amount: [11, 15, 19, 16, 20, 17.5, 24.8][i] * 1000000 })),
-    productionTrend: days.map((day, i) => ({ day, units: [500, 800, 1100, 1000, 1150, 1000, 1240][i] })),
+    salesTrend: days.map((day, i) => ({ day, amount: pick([11, 15, 19, 16, 20, 17.5, 24.8])[i] * 1000000 })),
+    salesUnitsTrend: days.map((day, i) => ({ day, units: pick([300, 800, 1100, 1000, 1150, 1000, 1240])[i] })),
+    productionTrend: days.map((day, i) => ({ day, units: pick([500, 800, 1100, 1000, 1150, 1000, 1240])[i] })),
     recent: [
       { date: '2026-12-05', type: 'Sale', description: 'Sale Invoice #SI-2026-078', amount: 24850000 },
       { date: '2026-12-05', type: 'Purchase', description: 'Purchase #PO-2026-031', amount: 9600000 },

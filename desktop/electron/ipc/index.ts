@@ -9,8 +9,12 @@ type Handler = (db: Db, payload: unknown) => unknown;
 
 const handlers: Record<Channel, Handler> = {
   'app:info': () => ({ name: 'LED Bulb Manufacturing ERP', version: process.env.npm_package_version ?? '0.1.0', developer: 'Digital Target - Software & Technologies' }),
-  'dashboard:summary': (db) => dashboardSummary(db),
-  'settings:get': (db) => db.prepare('SELECT name, tagline, address, phone, theme_json AS themeJson FROM company_settings WHERE id=1').get(),
+  'dashboard:summary': (db, payload) => dashboardSummary(db, undefined, z.object({ range: z.enum(['month', 'week']).default('month') }).parse(payload ?? {}).range),
+  'settings:get': (db) => {
+    const row = db.prepare('SELECT name, tagline, address, phone, theme_json AS themeJson FROM company_settings WHERE id=1').get() as Record<string, unknown>;
+    const m = Object.fromEntries((db.prepare(`SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price')`).all() as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+    return { ...row, plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
+  },
   'settings:saveTheme': (db, payload) => {
     const theme = ThemeConfigSchema.parse(payload);
     db.prepare(`UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1`).run(JSON.stringify(theme));

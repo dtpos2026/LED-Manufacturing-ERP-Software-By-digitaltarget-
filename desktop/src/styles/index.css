@@ -12,8 +12,34 @@
   --font-sans: "Segoe UI", Inter, system-ui, sans-serif;
 }
 :root { --primary:#3C096C; --secondary:#7B2CBF; --bg:#F4F2F8; --sidebar:#240046; --text:#1F1B2D; --surface:#fff; --muted:#6B7280; --line:#E5E7EB; }
-html, body, #root { height: 100%; }
+html, body, #root { height: 100%; overflow: hidden; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 25%, transparent); border-radius: 8px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / .04); }
 .table-head { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+
+/* ---------- motion ---------- */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@keyframes ribbonIn { from { transform: translateX(120%); } to { transform: none; } }
+@keyframes growY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgb(220 38 38 / .55); } 70% { box-shadow: 0 0 0 9px rgb(220 38 38 / 0); } 100% { box-shadow: 0 0 0 0 rgb(220 38 38 / 0); } }
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes glow { 0%, 100% { filter: drop-shadow(0 0 8px rgb(255 152 0 / .35)); } 50% { filter: drop-shadow(0 0 18px rgb(255 152 0 / .75)); } }
+@keyframes popIn { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+
+.reveal { opacity: 0; animation: fadeUp .55s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i, 0) * 70ms); }
+.nav-in { opacity: 0; animation: slideIn .45s ease-out forwards; animation-delay: calc(var(--i, 0) * 35ms + 120ms); }
+.ribbon-in { animation: ribbonIn .8s .25s cubic-bezier(.2,.8,.2,1) both; }
+.mini-bar { transform-origin: bottom; animation: growY .7s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(.35s + var(--b) * 90ms); }
+.lift { transition: transform .22s ease, box-shadow .22s ease; } .lift:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgb(0 0 0 / .12); }
+.pulse-dot { animation: pulseRing 1.8s infinite; }
+.bulb-float { animation: floaty 4s ease-in-out infinite; }
+.lamp-glow { animation: glow 3.2s ease-in-out infinite; }
+.pop { animation: popIn .4s cubic-bezier(.3,1.5,.5,1) both; animation-delay: 1.1s; }
+.route-fade { animation: fadeUp .35s ease-out both; }
+.bar-fill { transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { .reveal, .nav-in, .mini-bar, .ribbon-in, .pop, .route-fade { animation: none; opacity: 1; transform: none; } .bar-fill { transition: none; } .bulb-float, .lamp-glow, .pulse-dot { animation: none; } }
+
+/* simple layout shows the page title in its header, so hide in-page titles there */
+[data-layout="simple"] .page-title { display: none; }

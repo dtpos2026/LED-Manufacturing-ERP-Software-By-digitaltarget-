@@ -1,63 +1,151 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import { Search, CalendarDays, Clock, UserCircle2, ChevronDown } from 'lucide-react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Search, Bell, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NAV } from './nav';
+import { Star } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
-import logo from '@/lib/logo.svg';
+import { BrandMark, FlowerArt, GeoMark } from './art';
+import { NAV_SIMPLE, NAV_VIBRANT, NAV_VIBRANT_DARK, MODULES, type NavEntry } from './nav';
+import { AdminChip, DateBlock, Divider, StatusFooter, TimeBlock } from './shell-parts';
+import { usePlan } from '@/lib/plan';
+import type { ThemeConfig } from '@dt/contracts';
 
-function Clock12() {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
+/** Brand lock-up. For names starting with "V" the red V-mark IS the first letter (as in the real VIBRANT logo). */
+function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short = false }: { t: ThemeConfig; size?: number; wordmark?: string; stacked?: boolean; short?: boolean }) {
+  const vStyle = !t.logoUrl && /^v/i.test(t.brandName);
+  const rest = vStyle ? t.brandName.slice(1) : t.brandName;
   return (
-    <div className="flex items-center gap-5 text-sm">
-      <div className="flex items-center gap-2"><CalendarDays size={18} className="text-primary" />
-        <div className="leading-tight"><div className="font-semibold">{now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
-          <div className="text-muted text-xs">{now.toLocaleDateString('en-GB', { weekday: 'long' })}</div></div></div>
-      <div className="h-8 w-px bg-line" />
-      <div className="flex items-center gap-2"><Clock size={18} className="text-primary" />
-        <div className="font-semibold">{now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div></div>
+    <div className={`flex ${stacked ? 'flex-col items-center text-center' : 'items-center'} gap-2.5`}>
+      {t.logoUrl ? <img src={t.logoUrl} alt={t.brandName} style={{ height: size }} className="object-contain" /> : !vStyle && <GeoMark size={size} />}
+      {!t.logoUrl && <div className="leading-none">
+        <div className="flex items-end">{vStyle && <span className="-mr-[3px] -mb-[3px]"><BrandMark size={size * 0.92} /></span>}
+          <span className={`${wordmark} font-black tracking-[.01em] origin-left`} style={{ transform: 'scaleX(.86)', fontStretch: 'condensed' }}>{rest}</span>
+          <sup className="text-[11px] ml-[-8px] mb-auto">®</sup></div>
+        <div className="text-[13px] mt-1.5 opacity-90 whitespace-nowrap">{short ? t.brandTagline.split('|')[0].trim() : t.brandTagline}</div></div>}
     </div>
   );
 }
 
-export default function Layout() {
-  const { theme } = useTheme();
+function SideNav({ groups, variant }: { groups: NavEntry[][]; variant: 'block' | 'pill' }) {
+  let i = 0;
+  return (
+    <nav className="flex-1 overflow-y-auto py-2">
+      {groups.map((g, gi) => (
+        <div key={gi} className={gi > 0 ? 'border-t border-white/15 mt-2 pt-2' : ''}>
+          {g.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} end={to === '/'} style={{ '--i': i++ } as React.CSSProperties}
+              className={({ isActive }) => `nav-in flex items-center gap-3.5 text-[14.5px] font-medium transition-colors ${variant === 'block' ? 'px-5 py-[7px]' : 'mx-3 px-4 py-3 rounded-xl my-1.5 text-[16px]'} ${isActive ? 'bg-primary text-white font-semibold shadow-lg' : 'text-white hover:bg-white/10'}`}>
+              <Icon size={variant === 'block' ? 22 : 24} strokeWidth={2} className="shrink-0" /><span className="leading-tight">{label}</span>
+            </NavLink>))}
+        </div>))}
+    </nav>
+  );
+}
+
+function SearchBox({ pill }: { pill?: boolean }) {
+  return (
+    <label className={`flex items-center gap-3 h-12 px-5 w-full max-w-[500px] ${pill ? 'rounded-full bg-white text-gray-500' : 'rounded-lg bg-white/5 border border-white/25 text-white/60'}`}>
+      <Search size={22} className={pill ? 'text-gray-800' : ''} /><input className="bg-transparent outline-none flex-1 text-[15px] placeholder:text-inherit" placeholder="Search anything... (Ctrl + K)" /></label>
+  );
+}
+
+const Ribbon = ({ text, thin }: { text: string; thin?: boolean }) => (
+  <div className={`absolute right-0 bottom-0 ribbon-in flex items-center justify-end pr-7 text-white font-bold italic ${thin ? 'h-[22px] text-[14px]' : 'h-[28px] text-[16px]'}`}
+    style={{ width: 640, background: 'var(--primary)', clipPath: 'polygon(36px 0,100% 0,100% 100%,0 100%)' }}>{text}</div>
+);
+
+/* ---- Design 1: Vibrant Light ---- */
+function VibrantLight({ t }: { t: ThemeConfig }) {
+  const plan = usePlan();
+  return (
+    <div className="flex flex-col h-full" style={{ background: 'var(--bg)' }}>
+      <header className="relative h-[88px] shrink-0 flex items-center gap-7 px-8 text-white" style={{ background: 'var(--sidebar)', borderBottom: '3px solid color-mix(in srgb, var(--primary) 85%, transparent)' }}>
+        <Brand t={t} /><span className="h-14 w-px bg-white/35" />
+        {t.headerSlogan && <span className="text-[22px] whitespace-nowrap">{t.headerSlogan}</span>}
+        <div className="flex-1 flex"><SearchBox pill /></div>
+        <div className="flex items-center gap-6 pb-3"><DateBlock /><Divider /><TimeBlock /><Divider /><AdminChip /></div>
+        <Ribbon text={t.footerText} />
+      </header>
+      <div className="flex flex-1 min-h-0">
+        <aside className="w-[214px] shrink-0 flex flex-col text-white" style={{ background: 'var(--sidebar)' }}>
+          <SideNav groups={NAV_VIBRANT} variant="block" />
+          <div className="p-3 pt-1">
+            <div className="flex justify-center mb-2 scale-90"><Brand t={t} size={38} wordmark="text-[22px]" short /></div>
+            {plan && <div className="rounded-lg px-3 py-2 flex items-center gap-3 border border-white/40 pop" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--primary) 70%, black), var(--primary))' }}>
+              <Star size={26} className="fill-white text-white shrink-0" /><div className="leading-tight"><div className="text-[13px] font-semibold">{plan.name}</div><div className="text-[19px] font-extrabold" style={{ color: '#FFD84D' }}>PKR {Math.round(plan.price / 100).toLocaleString('en-PK')}/-</div></div></div>}
+          </div>
+        </aside>
+        <main className="flex-1 overflow-y-auto px-6 py-3" key={useLocation().pathname}><div className="route-fade h-full"><Outlet /></div></main>
+      </div>
+      <StatusFooter appName={t.appName} footer={t.footerText} />
+    </div>
+  );
+}
+
+/* ---- Design 2: Vibrant Dark ---- */
+function VibrantDark({ t }: { t: ThemeConfig }) {
+  return (
+    <div className="flex flex-col h-full" style={{ background: 'var(--bg)' }}>
+      <header className="relative h-[92px] shrink-0 flex items-center gap-8 px-9 text-white" style={{ background: 'var(--sidebar)', borderBottom: '2px solid color-mix(in srgb, var(--primary) 55%, transparent)' }}>
+        <Brand t={t} wordmark="text-[36px]" /><span className="h-14 w-px bg-white/35" />
+        <div className="flex-1 flex"><SearchBox /></div>
+        <div className="flex items-center gap-7 pb-3">
+          <button className="relative"><Bell size={30} strokeWidth={1.7} /><span className="absolute -top-1.5 -right-2 h-5 w-5 rounded-full bg-red-600 text-[11px] font-bold grid place-items-center pulse-dot">3</span></button>
+          <DateBlock weekday={false} /><AdminChip />
+        </div>
+        <Ribbon text={t.footerText} thin />
+      </header>
+      <div className="flex flex-1 min-h-0">
+        <aside className="w-[214px] shrink-0 flex flex-col text-white" style={{ background: 'var(--sidebar)' }}>
+          <SideNav groups={NAV_VIBRANT_DARK} variant="block" />
+          <div className="flex justify-center pb-2"><FlowerArt height={118} /></div>
+        </aside>
+        <main className="flex-1 overflow-y-auto px-6 py-3" key={useLocation().pathname}><div className="route-fade h-full"><Outlet /></div></main>
+      </div>
+      <StatusFooter appName={t.appName} footer={t.footerText} />
+    </div>
+  );
+}
+
+/* ---- Design 3: Simple ---- */
+function Simple({ t }: { t: ThemeConfig }) {
+  const { pathname } = useLocation();
+  const m = MODULES.find((x) => x.to === pathname);
+  const home = pathname === '/';
   return (
     <div className="flex h-full">
-      <aside className="w-[230px] shrink-0 flex flex-col text-white" style={{ background: 'var(--sidebar)' }}>
-        <div className="px-5 pt-6 pb-5 flex flex-col items-center gap-2 border-b border-white/10">
-          {theme.logoUrl ? <img src={theme.logoUrl} alt={theme.appName} className="h-12 max-w-[160px] object-contain" /> : <img src={logo} alt="Digital Target" className="h-12 w-12" />}
-          <div className="text-center leading-tight">{theme.logoUrl
-            ? <div className="font-extrabold tracking-wide text-[13px]">{theme.appName}</div>
-            : <><div className="font-extrabold tracking-wide text-[15px]">DIGITAL TARGET</div><div className="text-[10px] tracking-[.18em] text-white/60">SOFTWARE &amp; TECHNOLOGIES</div></>}</div>
-        </div>
-        <nav className="flex-1 overflow-y-auto py-3 px-3 space-y-1">
-          {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'}
-              className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium transition ${isActive ? 'bg-primary text-white shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
-              <Icon size={18} strokeWidth={1.9} /> {label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="p-4 border-t border-white/10 text-xs text-white/60">Powered by <b className="text-white">Digital Target</b></div>
+      <aside className="w-[236px] shrink-0 flex flex-col text-white" style={{ background: 'var(--sidebar)' }}>
+        <div className="pt-7 pb-5 flex justify-center"><Brand t={t} size={64} wordmark="text-[27px]" stacked /></div>
+        <SideNav groups={NAV_SIMPLE} variant="pill" />
+        <div className="border-t border-white/15 p-5 flex items-center gap-3">{/^v/i.test(t.brandName) ? <BrandMark size={44} /> : <GeoMark size={40} />}<div className="text-[15px] leading-tight">{t.footerText.replace('Powered by ', 'Powered by\n').split('\n').map((l, i) => <div key={i} className={i ? 'font-semibold' : ''}>{l}</div>)}</div></div>
       </aside>
-
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-[68px] shrink-0 flex items-center gap-6 px-7 bg-surface border-b border-line">
-          <div className="min-w-[200px]"><div className="font-bold text-[17px] leading-tight">{theme.appName}</div>
-            <div className="text-xs text-muted">Offline mode</div></div>
-          <label className="flex-1 max-w-xl flex items-center gap-2 rounded-full border border-line px-4 h-10 bg-app text-sm text-muted">
-            <Search size={17} /><input className="bg-transparent outline-none flex-1 text-ink" placeholder="Search anything... (Ctrl + K)" /></label>
-          <div className="ml-auto flex items-center gap-6"><Clock12 />
-            <div className="h-8 w-px bg-line" />
-            <button className="flex items-center gap-2 text-sm font-semibold"><UserCircle2 size={30} className="text-primary" /> Admin <ChevronDown size={15} /></button></div>
+        <header className="h-[124px] shrink-0 bg-surface flex items-center justify-between px-11" style={{ borderBottom: '2px solid var(--primary)' }}>
+          <div><h1 className="text-[40px] font-extrabold leading-tight tracking-tight">{home ? 'Dashboard' : (m?.label ?? 'Dashboard')}</h1>
+            <p className="text-[22px] text-muted -mt-0.5">{home ? `Welcome to ${t.appName}` : t.appName}</p></div>
+          <div className="flex items-center gap-6"><DateBlock /><Divider /><TimeBlock /><Divider /><AdminChip /></div>
         </header>
-        <main className="flex-1 overflow-y-auto p-7"><Outlet /></main>
-        <footer className="h-9 shrink-0 flex items-center justify-between px-7 text-xs text-muted bg-surface border-t border-line">
-          <span><span className="inline-block h-2 w-2 rounded-full bg-emerald-500 mr-2" />Database: Local (Offline Mode) &nbsp;|&nbsp; Branch: Main Office</span>
-          <span>{theme.footerText} &nbsp;|&nbsp; v0.1.0</span>
-        </footer>
+        <main className="flex-1 overflow-y-auto p-9" key={pathname}><div className="route-fade h-full"><Outlet /></div></main>
       </div>
     </div>
   );
 }
+
+/** The three designs are drawn on a 1600x900 canvas; scale to the real window so proportions never change. */
+function useFitZoom() {
+  const calc = () => ({ z: Math.min(2.2, Math.max(0.6, Math.min(window.innerWidth / 1600, window.innerHeight / 900))), w: window.innerWidth, h: window.innerHeight });
+  const [v, setV] = useState(calc);
+  useEffect(() => {
+    if (window.erp) return;                       // Electron: main process sets the native zoom factor
+    let t: number; const f = () => { clearTimeout(t); t = window.setTimeout(() => setV(calc()), 60); };
+    window.addEventListener('resize', f); return () => { window.removeEventListener('resize', f); clearTimeout(t); };
+  }, []);
+  return window.erp ? { z: 1, w: window.innerWidth, h: window.innerHeight } : v;
+}
+
+export default function Layout() {
+  const { theme } = useTheme();
+  const L = theme.dashboardLayout;
+  const { z, w, h } = useFitZoom();
+  return <div data-layout={L} style={window.erp ? { width: '100%', height: '100%' } : { zoom: z, width: w / z, height: h / z }}>{L === 'simple' ? <Simple t={theme} /> : L === 'vibrant-dark' ? <VibrantDark t={theme} /> : <VibrantLight t={theme} />}</div>;
+}
+export { Plus };

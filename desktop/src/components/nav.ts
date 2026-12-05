@@ -1,22 +1,38 @@
-import { LayoutDashboard, Users, ShoppingCart, Boxes, Warehouse, Package, ListTree, Factory, PackageCheck, Receipt, Undo2, RefreshCw, ShieldCheck, Landmark, BarChart3, Settings, type LucideIcon } from 'lucide-react';
+import { Home, ShoppingCart, Box, Settings, Factory, Warehouse, FileText, Undo2, ShieldCheck, Truck, Users, Landmark, Wallet, BarChart3, TrendingUp, Cog, Package, ListTree, RefreshCw, type LucideIcon } from 'lucide-react';
 import type { ModuleKey } from '@dt/contracts';
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; module: ModuleKey; phase: number }
-export const NAV: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, module: 'dashboard', phase: 1 },
-  { to: '/parties', label: 'Parties', icon: Users, module: 'parties', phase: 2 },
-  { to: '/purchases', label: 'Purchases', icon: ShoppingCart, module: 'purchases', phase: 3 },
-  { to: '/raw-materials', label: 'Raw Materials', icon: Boxes, module: 'rawMaterials', phase: 2 },
-  { to: '/warehouses', label: 'Warehouses', icon: Warehouse, module: 'warehouses', phase: 2 },
-  { to: '/products', label: 'Products', icon: Package, module: 'products', phase: 2 },
-  { to: '/bom', label: 'BOM', icon: ListTree, module: 'bom', phase: 3 },
-  { to: '/production', label: 'Production', icon: Factory, module: 'production', phase: 4 },
-  { to: '/finished-stock', label: 'Finished Stock', icon: PackageCheck, module: 'finishedStock', phase: 4 },
-  { to: '/sales', label: 'Sales', icon: Receipt, module: 'sales', phase: 5 },
-  { to: '/sales-return', label: 'Sales Return', icon: Undo2, module: 'salesReturn', phase: 5 },
-  { to: '/replacement', label: 'Replacement', icon: RefreshCw, module: 'replacement', phase: 5 },
-  { to: '/warranty', label: 'Warranty', icon: ShieldCheck, module: 'warranty', phase: 6 },
-  { to: '/accounts', label: 'Accounts', icon: Landmark, module: 'accounts', phase: 6 },
-  { to: '/reports', label: 'Reports', icon: BarChart3, module: 'reports', phase: 7 },
-  { to: '/settings', label: 'Settings', icon: Settings, module: 'settings', phase: 1 },
+export interface NavEntry { to: string; label: string; icon: LucideIcon }
+export interface Module { to: string; label: string; module: ModuleKey; phase: number }
+
+/** Every screen of the app. Layouts below choose which of these appear in their menu. */
+export const MODULES: Module[] = [
+  { to: '/', label: 'Dashboard', module: 'dashboard', phase: 1 }, { to: '/parties', label: 'Parties', module: 'parties', phase: 2 },
+  { to: '/suppliers', label: 'Suppliers', module: 'parties', phase: 2 }, { to: '/customers', label: 'Customers', module: 'parties', phase: 2 },
+  { to: '/purchases', label: 'Purchases', module: 'purchases', phase: 3 }, { to: '/raw-materials', label: 'Raw Materials', module: 'rawMaterials', phase: 2 },
+  { to: '/warehouses', label: 'Warehouses', module: 'warehouses', phase: 2 }, { to: '/products', label: 'Products & BOM', module: 'products', phase: 2 },
+  { to: '/bom', label: 'BOM', module: 'bom', phase: 3 }, { to: '/production', label: 'Production', module: 'production', phase: 4 },
+  { to: '/finished-stock', label: 'Finished Stock', module: 'finishedStock', phase: 4 }, { to: '/sales', label: 'Sales & Invoices', module: 'sales', phase: 5 },
+  { to: '/sales-return', label: 'Sales Returns', module: 'salesReturn', phase: 5 }, { to: '/replacement', label: 'Replacement', module: 'replacement', phase: 5 },
+  { to: '/warranty', label: 'Warranty & Replacements', module: 'warranty', phase: 6 }, { to: '/accounts', label: 'Accounts', module: 'accounts', phase: 6 },
+  { to: '/expenses', label: 'Expenses', module: 'accounts', phase: 6 }, { to: '/reports', label: 'Reports', module: 'reports', phase: 7 },
+  { to: '/settings', label: 'Settings', module: 'settings', phase: 1 },
 ];
+
+const e = (to: string, label: string, icon: LucideIcon): NavEntry => ({ to, label, icon });
+
+/** Menus exactly as in the approved designs (groups are separated by a divider line). */
+export const NAV_VIBRANT: NavEntry[][] = [
+  [e('/', 'Dashboard', Home), e('/purchases', 'Purchases', ShoppingCart), e('/raw-materials', 'Raw Materials', Box), e('/products', 'Products & BOM', Cog),
+    e('/production', 'Production', Factory), e('/warehouses', 'Warehouses', Warehouse), e('/sales', 'Sales & Invoices', FileText),
+    e('/sales-return', 'Sales Returns', Undo2), e('/warranty', 'Warranty & Replacements', ShieldCheck)],
+  [e('/suppliers', 'Suppliers', Truck), e('/customers', 'Customers', Users), e('/accounts', 'Accounts', Landmark), e('/expenses', 'Expenses', Wallet)],
+  [e('/reports', 'Reports', BarChart3), e('/settings', 'Settings', Settings)],
+];
+export const NAV_VIBRANT_DARK: NavEntry[][] = NAV_VIBRANT.map((g, i) => (i === 0
+  ? g.map((x) => (x.to === '/' ? e('/', 'Overview', Home) : x.to === '/sales-return' ? e(x.to, 'Sales Return', Undo2) : x.to === '/warranty' ? e(x.to, 'Warranty & Replacement', ShieldCheck) : x))
+  : g));
+export const NAV_SIMPLE: NavEntry[][] = [[
+  e('/', 'Dashboard', Home), e('/purchases', 'Purchases', ShoppingCart), e('/sales', 'Sales', TrendingUp), e('/production', 'Production', Cog),
+  e('/warehouses', 'Warehouse', Package), e('/accounts', 'Accounts', Wallet), e('/reports', 'Reports', BarChart3), e('/settings', 'Settings', Settings),
+]];
+export { ListTree, RefreshCw };

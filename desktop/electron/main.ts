@@ -6,9 +6,17 @@ import { registerIpc } from './ipc';
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 const migrationsDir = app.isPackaged ? path.join(process.resourcesPath, 'migrations') : path.join(__dirname, '../../electron/db/migrations');
 
+/** The UI is designed on a 1600x900 canvas. The window's native zoom keeps that proportion on any laptop/PC screen. */
+const BASE_W = 1600, BASE_H = 900;
+function fitZoom(win: BrandWin): void {
+  const [w, h] = win.getContentSize();
+  win.webContents.setZoomFactor(Math.min(2.2, Math.max(0.6, Math.min(w / BASE_W, h / BASE_H))));
+}
+type BrandWin = BrowserWindow;
+
 function createWindow(): void {
   const win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 1180, minHeight: 700, show: false, backgroundColor: '#F4F2F8',
+    width: 1366, height: 768, minWidth: 1024, minHeight: 600, show: false, backgroundColor: '#F4F2F8',
     title: 'LED Bulb Manufacturing ERP - Digital Target',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -16,6 +24,11 @@ function createWindow(): void {
     },
   });
   win.removeMenu();
+  let timer: NodeJS.Timeout | undefined;
+  const refit = () => { clearTimeout(timer); timer = setTimeout(() => fitZoom(win), 40); };   // debounce: no jitter while dragging
+  win.on('resize', refit); win.on('maximize', refit); win.on('unmaximize', refit); win.on('enter-full-screen', refit); win.on('leave-full-screen', refit);
+  win.webContents.on('did-finish-load', () => fitZoom(win));
+  win.webContents.setVisualZoomLevelLimits(1, 1);
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!isDev || !url.startsWith(process.env.VITE_DEV_SERVER_URL!)) e.preventDefault(); });
