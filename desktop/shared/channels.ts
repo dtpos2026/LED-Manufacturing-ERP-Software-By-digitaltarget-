@@ -1,0 +1,19 @@
+/** Single allow-list of IPC channels, used by preload (renderer side) and main (handler side). */
+export const CHANNELS = ['app:info', 'dashboard:summary', 'settings:get', 'settings:saveTheme'] as const;
+export type Channel = (typeof CHANNELS)[number];
+export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string };
+
+export interface DashboardSummary {
+  today: string;
+  todaySales: number; todayPurchases: number; productionToday: number; cashBalance: number;
+  salesChangePct: number | null; purchasesChangePct: number | null;
+  assembly: StockRow[]; trade: StockRow[];
+  salesTrend: { day: string; amount: number }[];
+  productionTrend: { day: string; units: number }[];
+  recent: { date: string; type: 'Sale' | 'Purchase' | 'Production' | 'Return'; description: string; amount: number | null }[];
+  lowStock: { name: string; qty: number; min: number }[];
+  receivables: { total: number; parties: number };
+  payables: { total: number; parties: number };
+  totals: { customers: number; suppliers: number };
+}
+export interface StockRow { name: string; qty: number; min: number; unit: string }

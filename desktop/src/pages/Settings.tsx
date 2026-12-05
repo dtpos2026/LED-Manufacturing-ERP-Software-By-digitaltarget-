@@ -1,0 +1,36 @@
+import { useState } from 'react';
+import { ThemeConfigSchema, type ThemeConfig } from '@dt/contracts';
+import { useTheme } from '@/lib/theme';
+import { PageTitle, Panel } from '@/components/ui';
+import { Palette } from 'lucide-react';
+
+const PRESET_LABEL: Record<string, string> = { 'dt-purple': 'Digital Target Purple', 'vibrant-orange': 'Vibrant Orange & Black', 'vibrant-red': 'Vibrant Red', 'corporate-blue': 'Corporate Blue', 'emerald-green': 'Emerald Green', 'modern-dark': 'Modern Dark' };
+
+export default function Settings() {
+  const { theme, setTheme, presets } = useTheme();
+  const [draft, setDraft] = useState<ThemeConfig>(theme);
+  const [msg, setMsg] = useState('');
+  const field = (k: 'primary' | 'secondary' | 'background' | 'sidebar' | 'text', label: string) => (
+    <label className="flex items-center justify-between gap-3 text-sm">{label}
+      <span className="flex items-center gap-2"><input type="color" value={draft[k]} onChange={(e) => setDraft({ ...draft, presetId: 'custom', [k]: e.target.value })} className="h-8 w-10 rounded border border-line" />
+        <code className="text-xs w-16">{draft[k]}</code></span></label>);
+  const save = async () => {
+    const r = ThemeConfigSchema.safeParse(draft);
+    if (!r.success) return setMsg(r.error.issues[0].message);
+    await setTheme(r.data); setMsg('Theme saved.');
+  };
+  return (<><PageTitle title="Settings" sub="Appearance. A company theme pushed from Digital Target Super Admin overrides these once connected." />
+    <Panel title="Theme & Branding" icon={Palette}><div className="grid grid-cols-2 gap-8">
+      <div className="space-y-3">
+        <div className="text-sm font-semibold">Preset</div>
+        <div className="grid grid-cols-2 gap-2">{Object.entries(presets).map(([id, p]) => (
+          <button key={id} onClick={() => setDraft(p)} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${draft.presetId === id ? 'border-primary ring-2 ring-primary/30' : 'border-line'}`}>
+            <span className="h-4 w-4 rounded-full" style={{ background: p.primary }} /><span className="h-4 w-4 rounded-full -ml-3 border border-white" style={{ background: p.secondary }} />{PRESET_LABEL[id]}</button>))}</div>
+        <div className="flex gap-2 pt-2">{(['light', 'dark'] as const).map((m) => <button key={m} onClick={() => setDraft({ ...draft, mode: m })} className={`rounded-lg border px-4 py-1.5 text-sm capitalize ${draft.mode === m ? 'bg-primary text-white border-primary' : 'border-line'}`}>{m}</button>)}
+          {(['classic', 'simple'] as const).map((m) => <button key={m} onClick={() => setDraft({ ...draft, dashboardLayout: m })} className={`rounded-lg border px-4 py-1.5 text-sm capitalize ${draft.dashboardLayout === m ? 'bg-primary text-white border-primary' : 'border-line'}`}>{m} dashboard</button>)}</div>
+      </div>
+      <div className="space-y-3">{field('primary', 'Primary')}{field('secondary', 'Secondary')}{field('background', 'Background')}{field('sidebar', 'Sidebar')}{field('text', 'Text')}
+        <label className="block text-sm">Application name<input value={draft.appName} onChange={(e) => setDraft({ ...draft, appName: e.target.value })} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" /></label>
+        <div className="flex items-center gap-3 pt-1"><button onClick={save} className="rounded-lg bg-primary text-white px-5 py-2 text-sm font-semibold">Save theme</button><span className="text-sm text-muted">{msg}</span></div></div>
+    </div></Panel></>);
+}
