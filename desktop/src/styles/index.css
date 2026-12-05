@@ -43,3 +43,33 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 
 /* simple layout shows the page title in its header, so hide in-page titles there */
 [data-layout="simple"] .page-title { display: none; }
+
+/* ---------- forms, buttons, tables ---------- */
+.inp { width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.inp:disabled { opacity: .6; background: color-mix(in srgb, var(--line) 40%, var(--surface)); }
+.btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; padding: 8px 16px; font-size: 14px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; transition: transform .12s, box-shadow .15s, background .15s; white-space: nowrap; }
+.btn:hover:not(:disabled) { box-shadow: 0 3px 10px rgb(0 0 0 / .1); transform: translateY(-1px); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-danger { background: #DC2626; border-color: #DC2626; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: left; font-weight: 700; padding: 9px 12px; background: color-mix(in srgb, var(--primary) 8%, var(--surface)); position: sticky; top: 0; white-space: nowrap; }
+.tbl td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+.tbl tbody tr:hover td { background: color-mix(in srgb, var(--primary) 4%, var(--surface)); }
+.tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
+.chip { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; }
+.modal-back { position: fixed; inset: 0; background: rgb(0 0 0 / .45); display: grid; place-items: center; z-index: 50; animation: fadeIn .15s ease-out; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- print: only the .print-area is printed (invoices, reports) ---------- */
+@media print {
+  html, body, #root { overflow: visible !important; height: auto !important; background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .print-area, .print-area * { visibility: visible !important; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; background: #fff; color: #000; box-shadow: none !important; border: 0 !important; }
+  .no-print { display: none !important; }
+  .modal-back { position: absolute !important; display: block !important; background: none !important; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important; width: 100%; }
+  .modal-card, .modal-body { max-height: none !important; overflow: visible !important; width: 100% !important; border: 0 !important; box-shadow: none !important; animation: none !important; transform: none !important; opacity: 1 !important; }
+}

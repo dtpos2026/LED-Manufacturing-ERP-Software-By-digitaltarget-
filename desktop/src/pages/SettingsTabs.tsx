@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'react';
+import { Database, FolderOpen, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Btn, Field, Inp, Sel, Modal, Table, SearchInput, DateRange, Chip, useQuery, useAct, useDebounced, useToast, iso, statusChip } from '@/components/kit';
+import { call } from '@/lib/api';
+import { longDate } from '@/lib/format';
+import { useAuth } from '@/lib/auth';
+
+export function CompanyTab() {
+  const q = useQuery<any>('settings:get'); const { act, busy } = useAct(); const [f, setF] = useState<any>(null);
+  useEffect(() => { if (q.data) setF({ name: q.data.name ?? '', tagline: q.data.tagline ?? '', address: q.data.address ?? '', phone: q.data.phone ?? '', email: q.data.email ?? '', ntn: q.data.ntn ?? '', reminderDays: q.data.reminderDays ?? 7, footerLang: q.data.footerLang ?? 'both' }); }, [q.data]);
+  if (!f) return null; const u = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  return <div className="card p-6 max-w-3xl"><div className="grid grid-cols-2 gap-4"><Field label="Company name" className="col-span-2"><Inp value={f.name} onChange={u('name')} /></Field><Field label="Tagline"><Inp value={f.tagline} onChange={u('tagline')} /></Field><Field label="Phone"><Inp value={f.phone} onChange={u('phone')} /></Field>
+    <Field label="Address" className="col-span-2"><Inp value={f.address} onChange={u('address')} /></Field><Field label="Email"><Inp value={f.email} onChange={u('email')} /></Field><Field label="NTN / tax number"><Inp value={f.ntn} onChange={u('ntn')} /></Field>
+    <Field label="Terms printed on invoices"><Sel value={f.footerLang} onChange={u('footerLang')}><option value="both">English and Urdu</option><option value="en">English only</option><option value="ur">Urdu only</option></Sel></Field>
+    <Field label="Backup reminder every (days)"><Inp type="number" min={1} max={90} value={f.reminderDays} onChange={(e) => setF({ ...f, reminderDays: Number(e.target.value) })} /></Field></div>
+    <Btn kind="primary" className="mt-5" disabled={busy || !f.name.trim()} onClick={() => void act('settings:saveCompany', f, 'Company details saved')}>Save</Btn></div>;
+}
+
+export function TermsTab() {
+  const q = useQuery<any>('settings:get'); const { act, busy } = useAct(); const [en, setEn] = useState<string | null>(null), [ur, setUr] = useState<string | null>(null);
+  const e = en ?? q.data?.termsEn ?? '', u = ur ?? q.data?.termsUr ?? '';
+  return <div className="max-w-4xl"><p className="text-sm text-muted mb-4">These terms are printed on every sales invoice. An invoice keeps the exact wording it was created with, so editing here never changes old invoices.</p>
+    <div className="grid grid-cols-2 gap-5"><Field label="English terms"><textarea className="inp" rows={14} value={e} onChange={(x) => setEn(x.target.value)} /></Field>
+      <Field label="Urdu terms (اردو)" hint="Type or paste the approved Urdu wording. It is never translated automatically."><textarea className="inp" rows={14} dir="rtl" lang="ur" style={{ fontFamily: '"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Segoe UI",serif', lineHeight: 2 }} value={u} onChange={(x) => setUr(x.target.value)} placeholder="اردو شرائط و ضوابط یہاں درج کریں" /></Field></div>
+    <Btn kind="primary" className="mt-4" disabled={busy} onClick={async () => { await act('settings:saveTerms', { termsEn: e, termsUr: u }, 'Terms saved'); q.reload(); }}>Save terms</Btn></div>;
+}
+
+export function UsersTab() {
+  const q = useQuery<{ users: any[]; roles: any[]; permissions: { key: string; description: string }[] }>('users:list'); const [u, setU] = useState<any>(null), [role, setRole] = useState<any>(null);
+  return <div className="space-y-6">
+    <div><div className="flex items-center mb-2"><div className="font-bold flex-1">Users</div><Btn kind="primary" onClick={() => setU({})}>New user</Btn></div>
+      <Table rows={q.data?.users ?? []} cols={[{ h: 'Username', r: (r) => <b>{r.username}</b> }, { h: 'Full name', k: 'full_name' }, { h: 'Role', k: 'role' }, { h: 'Last sign-in', r: (r) => r.last_login_at ?? 'Never' }, { h: 'Status', r: (r) => statusChip(r.is_active ? 'ACTIVE' : 'INACTIVE') }, { h: '', r: (r) => <Btn sm onClick={() => setU(r)}>Edit</Btn> }]} /></div>
+    <div><div className="flex items-center mb-2"><div className="font-bold flex-1">Roles</div><Btn onClick={() => setRole({})}>New role</Btn></div>
+      <Table rows={q.data?.roles ?? []} cols={[{ h: 'Role', r: (r) => <b>{r.name}</b> }, { h: 'Users', k: 'users' }, { h: '', r: (r) => (r.id === 1 ? <Chip tone="gray">All permissions</Chip> : <Btn sm onClick={() => setRole(r)}>Permissions</Btn>) }]} /></div>
+    {u && q.data && <UserForm init={u} roles={q.data.roles} onClose={() => setU(null)} onSaved={() => { setU(null); q.reload(); }} />}
+    {role && q.data && <RoleForm init={role} perms={q.data.permissions} onClose={() => setRole(null)} onSaved={() => { setRole(null); q.reload(); }} />}</div>;
+}
+function UserForm({ init, roles, onClose, onSaved }: { init: any; roles: any[]; onClose: () => void; onSaved: () => void }) {
+  const { act, busy } = useAct(); const [f, setF] = useState({ username: init.username ?? '', fullName: init.full_name ?? '', roleId: init.role_id ?? roles[roles.length - 1]?.id, password: '', active: init.is_active !== 0 });
+  return <Modal title={init.id ? `Edit ${init.username}` : 'New user'} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !f.fullName.trim() || (!init.id && (!f.username.trim() || f.password.length < 8))} onClick={async () => { const r = await act('users:save', { id: init.id, username: f.username, fullName: f.fullName, roleId: Number(f.roleId), password: f.password || undefined, isActive: f.active }, 'User saved'); if (r !== undefined) onSaved(); }}>Save</Btn></>}>
+    <div className="grid grid-cols-2 gap-4"><Field label="Username"><Inp disabled={!!init.id} value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></Field><Field label="Full name"><Inp value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+      <Field label="Role"><Sel value={f.roleId} onChange={(e) => setF({ ...f, roleId: Number(e.target.value) })}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Sel></Field>
+      <Field label={init.id ? 'New password (leave blank to keep)' : 'Password'} hint="At least 8 characters."><Inp type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+      {init.id && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Can sign in</label>}</div></Modal>;
+}
+function RoleForm({ init, perms, onClose, onSaved }: { init: any; perms: { key: string; description: string }[]; onClose: () => void; onSaved: () => void }) {
+  const cur = useQuery<string[]>('users:rolePermissions', { roleId: init.id }, !!init.id); const { act, busy } = useAct(); const [name, setName] = useState(init.name ?? ''); const [sel, setSel] = useState<Set<string> | null>(null);
+  const S = sel ?? new Set(cur.data ?? []); const toggle = (k: string) => { const n = new Set(S); n.has(k) ? n.delete(k) : n.add(k); setSel(n); };
+  return <Modal wide title={init.id ? `Role – ${init.name}` : 'New role'} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !name.trim()} onClick={async () => { const r = await act('users:saveRole', { id: init.id, name, permissions: [...S] }, 'Role saved'); if (r !== undefined) onSaved(); }}>Save</Btn></>}>
+    <Field label="Role name" className="mb-4 max-w-sm"><Inp value={name} onChange={(e) => setName(e.target.value)} /></Field>
+    <div className="grid grid-cols-2 gap-x-6 gap-y-1">{perms.map((p) => <label key={p.key} className="flex items-center gap-2 text-sm py-1"><input type="checkbox" checked={S.has(p.key)} onChange={() => toggle(p.key)} />{p.description}</label>)}</div></Modal>;
+}
+
+export function BackupTab() {
+  const st = useQuery<{ lastBackupAt: string | null; daysSince: number | null; reminderDays: number; due: boolean }>('backup:status'); const toast = useToast(); const [folder, setFolder] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const run = async (ch: string, p?: unknown) => { setBusy(true); try { const r = await call<any>(ch, p); if (r?.file) toast(`Backup saved: ${r.file}`); else if (r?.canceled) return; st.reload(); return r; } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); } };
+  const d = st.data;
+  return <div className="max-w-3xl space-y-5">
+    <div className={`card p-5 flex items-center gap-4 ${d?.due ? 'border-amber-400' : ''}`}><Database size={30} className={d?.due ? 'text-amber-500' : 'text-emerald-600'} /><div className="flex-1"><div className="font-bold">{d?.lastBackupAt ? `Last backup: ${longDate(d.lastBackupAt.slice(0, 10))} (${d.daysSince} day${d.daysSince === 1 ? '' : 's'} ago)` : 'No backup has been taken yet'}</div><div className="text-sm text-muted">{d?.due ? 'A backup is due now. Take one before you close the day.' : `Next reminder after ${d?.reminderDays} days.`}</div></div></div>
+    <div className="card p-5"><div className="font-bold mb-1">Back up</div><p className="text-sm text-muted mb-3">Saves a complete copy of all your data. Choose your USB drive to keep a copy away from this computer.</p>
+      <div className="flex flex-wrap gap-2"><Btn kind="primary" disabled={busy} onClick={() => void run('backup:create')}><Database size={16} />Back up now…</Btn><Btn disabled={busy} onClick={async () => { const f = await call<string | null>('backup:chooseFolder'); if (f) setFolder(f); }}><FolderOpen size={16} />Choose USB / folder</Btn>{folder && <Btn disabled={busy} onClick={() => void run('backup:create', { toFolder: folder })}>Back up to {folder}</Btn>}</div></div>
+    <div className="card p-5"><div className="font-bold mb-1">Restore</div><p className="text-sm text-muted mb-3">Replaces all current data with a backup file. The file is checked first, a safety copy of today’s data is saved, and the software restarts.</p><Btn kind="danger" disabled={busy} onClick={() => void run('backup:restore')}><RotateCcw size={16} />Restore from backup…</Btn></div></div>;
+}
+
+export function AuditTab() {
+  const [q, setQ] = useState(''), [from, setFrom] = useState(iso(new Date(Date.now() - 7 * 864e5))), [to, setTo] = useState(iso()); const dq = useDebounced(q);
+  const l = useQuery<{ id: number; at: string; username: string; action: string; entity?: string; entity_id?: string; details?: string }[]>('audit:list', { from, to, q: dq });
+  return <><div className="flex flex-wrap items-center gap-3 mb-4"><SearchInput value={q} onChange={setQ} placeholder="Search user or action" /><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /></div>
+    <Table dense rows={l.data ?? []} empty={l.loading ? 'Loading…' : 'No activity.'} cols={[{ h: 'When', k: 'at', w: 160 }, { h: 'User', r: (r) => r.username ?? 'system' }, { h: 'Action', r: (r) => <b>{r.action}</b> }, { h: 'Record', r: (r) => (r.entity ? `${r.entity} #${r.entity_id ?? ''}` : '') }, { h: 'Details', r: (r) => <span className="text-xs text-muted break-all">{r.details ?? ''}</span> }]} /></>;
+}
+
+export function AboutTab() {
+  const { session, signOut } = useAuth(); const [pw, setPw] = useState({ o: '', n: '' }); const { act, busy } = useAct();
+  return <div className="max-w-xl space-y-5"><div className="card p-5 flex items-center gap-3"><ShieldCheck className="text-primary" /><div><div className="font-bold">LED Bulb Manufacturing ERP</div><div className="text-sm text-muted">Developed by Digital Target – Software & Technologies · Runs fully offline on this computer.</div></div></div>
+    <div className="card p-5"><div className="font-bold mb-3">Signed in as {session?.fullName} ({session?.role})</div><div className="grid grid-cols-2 gap-3"><Field label="Current password"><Inp type="password" value={pw.o} onChange={(e) => setPw({ ...pw, o: e.target.value })} /></Field><Field label="New password"><Inp type="password" value={pw.n} onChange={(e) => setPw({ ...pw, n: e.target.value })} /></Field></div>
+      <div className="flex gap-2 mt-4"><Btn kind="primary" disabled={busy || !pw.o || pw.n.length < 8} onClick={async () => { const r = await act('auth:changePassword', { oldPassword: pw.o, newPassword: pw.n }, 'Password changed'); if (r !== undefined) setPw({ o: '', n: '' }); }}>Change password</Btn><Btn onClick={() => void signOut()}>Sign out</Btn></div></div></div>;
+}

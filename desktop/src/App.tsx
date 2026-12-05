@@ -1,16 +1,51 @@
-import { HashRouter, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import Layout from '@/components/Layout';
 import Dashboard from '@/pages/Dashboard';
 import Settings from '@/pages/Settings';
-import ModulePage from '@/pages/ModulePage';
-import { MODULES } from '@/components/nav';
+import Login from '@/pages/Login';
+import Parties from '@/pages/Parties';
+import Items from '@/pages/Items';
+import Warehouses from '@/pages/Warehouses';
+import Purchases from '@/pages/Purchases';
+import Production from '@/pages/Production';
+import Sales from '@/pages/Sales';
+import Returns from '@/pages/Returns';
+import Warranty from '@/pages/Warranty';
+import Accounts from '@/pages/Accounts';
+import Expenses from '@/pages/Expenses';
+import Reports from '@/pages/Reports';
 import { ThemeProvider } from '@/lib/theme';
+import { AuthProvider, useAuth } from '@/lib/auth';
+import { ToastProvider, useToast } from '@/components/kit';
+import { call } from '@/lib/api';
+import { useEffect } from 'react';
+import { PERM } from '@/components/nav';
 
-export default function App() {
+const Guard = ({ to, children }: { to: string; children: ReactNode }) => {
+  const { can } = useAuth();
+  return can(PERM[to]) ? <>{children}</> : <div className="card p-10 text-center text-muted">You do not have access to this screen. Ask the Owner to update your role.</div>;
+};
+const R = (to: string, el: ReactNode) => <Route path={to.slice(1)} element={<Guard to={to}>{el}</Guard>} />;
+
+function Gate() {
+  const { ready, session, can } = useAuth(); const toast = useToast();
+  useEffect(() => { if (session && can('backup.manage')) void call<{ due: boolean; daysSince: number | null }>('backup:status').then((b) => b.due && toast(b.daysSince == null ? 'No backup taken yet. Please back up your data (Settings → Backup).' : `Last backup was ${b.daysSince} days ago. Please back up (Settings → Backup).`, 'err')).catch(() => undefined); }, [session?.userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ready) return <div className="h-full grid place-items-center text-muted">Loading…</div>;
+  if (!session) return <Login />;
   return (
-    <ThemeProvider><HashRouter><Routes><Route element={<Layout />}>
-      <Route index element={<Dashboard />} /><Route path="settings" element={<Settings />} />
-      {MODULES.filter((n) => !['/', '/settings'].includes(n.to)).map((n) => <Route key={n.to} path={n.to.slice(1)} element={<ModulePage />} />)}
-    </Route></Routes></HashRouter></ThemeProvider>
+    <HashRouter><Routes><Route element={<Layout />}>
+      <Route index element={<Guard to="/"><Dashboard /></Guard>} />
+      {R('/suppliers', <Parties kind="SUPPLIER" />)}{R('/customers', <Parties kind="CUSTOMER" />)}
+      {R('/raw-materials', <Items mode="materials" />)}{R('/products', <Items mode="products" />)}
+      {R('/warehouses', <Warehouses />)}{R('/purchases', <Purchases />)}{R('/production', <Production />)}
+      {R('/sales', <Sales />)}{R('/sales-return', <Returns />)}{R('/warranty', <Warranty />)}
+      {R('/accounts', <Accounts />)}{R('/expenses', <Expenses />)}{R('/reports', <Reports />)}
+      <Route path="settings" element={<Settings />} />
+      <Route path="parties" element={<Navigate to="/customers" replace />} /><Route path="bom" element={<Navigate to="/products" replace />} />
+      <Route path="finished-stock" element={<Navigate to="/warehouses" replace />} /><Route path="replacement" element={<Navigate to="/warranty" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Route></Routes></HashRouter>
   );
 }
+export default function App() { return <ThemeProvider><ToastProvider><AuthProvider><Gate /></AuthProvider></ToastProvider></ThemeProvider>; }

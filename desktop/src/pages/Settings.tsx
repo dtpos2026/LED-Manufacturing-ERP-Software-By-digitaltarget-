@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { ThemeConfigSchema, type ThemeConfig } from '@dt/contracts';
 import { useTheme } from '@/lib/theme';
 import { PageTitle, Panel } from '@/components/ui';
+import { Settings2 } from 'lucide-react';
+import { Tabs } from '@/components/kit';
+import { useAuth } from '@/lib/auth';
+import { CompanyTab, TermsTab, UsersTab, BackupTab, AuditTab, AboutTab } from './SettingsTabs';
 import { Palette } from 'lucide-react';
 
 const PRESET_LABEL: Record<string, string> = { 'dt-purple': 'Digital Target Purple', 'vibrant-red': 'Vibrant Red (Light)', 'vibrant-orange-dark': 'Vibrant Orange (Dark)', 'vibrant-orange': 'Orange Simple', 'corporate-blue': 'Corporate Blue', 'emerald-green': 'Emerald Green', 'modern-dark': 'Modern Dark' };
 
-export default function Settings() {
+function Appearance() {
   const { theme, setTheme, presets } = useTheme();
   const [draft, setDraft] = useState<ThemeConfig>(theme);
   const [msg, setMsg] = useState('');
@@ -19,7 +23,7 @@ export default function Settings() {
     if (!r.success) return setMsg(r.error.issues[0].message);
     await setTheme(r.data); setMsg('Theme saved.');
   };
-  return (<><PageTitle title="Settings" sub="Appearance. A company theme pushed from Digital Target Super Admin overrides these once connected." />
+  return (<>
     <Panel title="Theme & Branding" icon={Palette}><div className="grid grid-cols-2 gap-8">
       <div className="space-y-3">
         <div className="text-sm font-semibold">Preset</div>
@@ -34,3 +38,13 @@ export default function Settings() {
         <div className="flex items-center gap-3 pt-1"><button onClick={save} className="rounded-lg bg-primary text-white px-5 py-2 text-sm font-semibold">Save theme</button><span className="text-sm text-muted">{msg}</span></div></div>
     </div></Panel></>);
 }
+
+export default function Settings() {
+  const { can } = useAuth(); const [tab, setTab] = useState('appearance');
+  const tabs: [string, string, boolean][] = [['appearance', 'Appearance', can('settings.manage')], ['company', 'Company', can('settings.manage')], ['terms', 'Terms & Conditions', can('settings.manage')], ['users', 'Users & Roles', can('users.manage')], ['backup', 'Backup & Restore', can('backup.manage')], ['audit', 'Audit log', can('audit.view')], ['about', 'About', true]];
+  const vis = tabs.filter((t) => t[2]); const cur = vis.some((t) => t[0] === tab) ? tab : 'about';
+  return (<><PageTitle title="Settings" sub="Company details, appearance, users, backups and the audit trail." />
+    <Tabs value={cur} onChange={setTab} tabs={vis.map(([k, l]) => [k, l])} />
+    {cur === 'appearance' && <Appearance />}{cur === 'company' && <CompanyTab />}{cur === 'terms' && <TermsTab />}{cur === 'users' && <UsersTab />}{cur === 'backup' && <BackupTab />}{cur === 'audit' && <AuditTab />}{cur === 'about' && <AboutTab />}</>);
+}
+export { Settings2 };

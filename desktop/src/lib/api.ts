@@ -5,7 +5,12 @@ declare global { interface Window { erp?: { invoke: (c: Channel, p?: unknown) =>
 
 export const inElectron = typeof window !== 'undefined' && !!window.erp;
 
+const BRIDGE = import.meta.env.VITE_BRIDGE_URL as string | undefined;
 export async function call<T>(channel: Channel, payload?: unknown): Promise<T> {
+  if (!window.erp && BRIDGE) {   // development only: runs the real UI against the real services in a normal browser
+    const r = (await (await fetch(BRIDGE, { method: 'POST', body: JSON.stringify({ channel, payload }) })).json()) as IpcResult<T>;
+    if (!r.ok) throw new Error(r.error); return r.data;
+  }
   if (!window.erp) {
     // Browser preview only (design review / screenshots). The packaged app always has window.erp.
     if (channel === 'auth:status') return { needsSetup: false, session: { userId: 1, username: 'demo', fullName: 'Demo User', role: 'Owner', permissions: ['*'] } } as T;

@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
 import { BrandMark, FlowerArt, GeoMark } from './art';
-import { NAV_SIMPLE, NAV_VIBRANT, NAV_VIBRANT_DARK, MODULES, type NavEntry } from './nav';
+import { NAV_SIMPLE, NAV_VIBRANT, NAV_VIBRANT_DARK, MODULES, PERM, type NavEntry } from './nav';
 import { AdminChip, DateBlock, Divider, StatusFooter, TimeBlock } from './shell-parts';
 import { usePlan } from '@/lib/plan';
+import { useAuth } from '@/lib/auth';
 import type { ThemeConfig } from '@dt/contracts';
 
 /** Brand lock-up. For names starting with "V" the red V-mark IS the first letter (as in the real VIBRANT logo). */
@@ -25,8 +26,9 @@ function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short 
   );
 }
 
-function SideNav({ groups, variant }: { groups: NavEntry[][]; variant: 'block' | 'pill' }) {
-  let i = 0;
+function SideNav({ groups: all, variant }: { groups: NavEntry[][]; variant: 'block' | 'pill' }) {
+  let i = 0; const { can } = useAuth();
+  const groups = all.map((g) => g.filter((n) => can(PERM[n.to]))).filter((g) => g.length);
   return (
     <nav className="flex-1 overflow-y-auto py-2">
       {groups.map((g, gi) => (

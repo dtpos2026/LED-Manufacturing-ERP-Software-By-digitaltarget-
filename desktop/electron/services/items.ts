@@ -41,12 +41,12 @@ export function listItems(db: Db, type?: 'RAW' | 'MISC' | 'FINISHED' | 'MATERIAL
   const typeSql = type === 'MATERIAL' ? "AND i.item_type IN ('RAW','MISC')" : type ? `AND i.item_type='${type}'` : '';
   return all(db, `SELECT i.*, p.wattage, p.warranty_months, p.default_sale_price,
       COALESCE((SELECT SUM(qty) FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE c.item_id=i.id AND w.code<>'DEFECTIVE'),0) AS qty,
-      COALESCE((SELECT SUM(qty*avg_cost) FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE c.item_id=i.id AND w.code<>'DEFECTIVE'),0) AS value,
+      ROUND(COALESCE((SELECT SUM(qty*avg_cost) FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE c.item_id=i.id AND w.code<>'DEFECTIVE'),0)) AS value,
       COALESCE((SELECT qty FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE c.item_id=i.id AND w.code='DEFECTIVE'),0) AS defective_qty
     FROM items i LEFT JOIN products p ON p.item_id=i.id WHERE (i.name LIKE ? OR i.sku LIKE ?) ${typeSql} ${includeInactive ? '' : 'AND i.is_active=1'} ORDER BY i.name`, like, like);
 }
 
-export const listWarehouses = (db: Db) => all(db, `SELECT w.*, COALESCE(SUM(c.qty),0) qty, COALESCE(SUM(c.qty*c.avg_cost),0) value FROM warehouses w LEFT JOIN stock_cost c ON c.warehouse_id=w.id GROUP BY w.id ORDER BY w.id`);
+export const listWarehouses = (db: Db) => all(db, `SELECT w.*, COALESCE(SUM(c.qty),0) qty, ROUND(COALESCE(SUM(c.qty*c.avg_cost),0)) value FROM warehouses w LEFT JOIN stock_cost c ON c.warehouse_id=w.id GROUP BY w.id ORDER BY w.id`);
 export const stockByWarehouse = (db: Db, code: string) => all(db, `SELECT i.id item_id, i.sku, i.name, i.unit, i.item_type, i.min_stock, c.qty, c.avg_cost, ROUND(c.qty*c.avg_cost) value FROM stock_cost c JOIN items i ON i.id=c.item_id JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code=? AND c.qty>0 ORDER BY i.name`, code);
 export const stockLedger = (db: Db, itemId: number, from?: string, to?: string) => all(db, `SELECT t.*, w.code warehouse FROM stock_transactions t JOIN warehouses w ON w.id=t.warehouse_id WHERE t.item_id=? AND (? IS NULL OR t.txn_date>=?) AND (? IS NULL OR t.txn_date<=?) ORDER BY t.txn_date, t.id`, itemId, from ?? null, from ?? null, to ?? null, to ?? null);
 

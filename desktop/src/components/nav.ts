@@ -36,3 +36,10 @@ export const NAV_SIMPLE: NavEntry[][] = [[
   e('/warehouses', 'Warehouse', Package), e('/accounts', 'Accounts', Wallet), e('/reports', 'Reports', BarChart3), e('/settings', 'Settings', Settings),
 ]];
 export { ListTree, RefreshCw };
+
+/** Permission needed for each screen. The same rule is enforced again in the main process for every call. */
+export const PERM: Record<string, string> = {
+  '/': 'dashboard.view', '/suppliers': 'parties.manage', '/customers': 'parties.manage', '/raw-materials': 'rawMaterials.manage', '/products': 'products.manage',
+  '/warehouses': 'warehouses.view', '/purchases': 'purchases.manage', '/production': 'production.manage', '/sales': 'sales.manage', '/sales-return': 'salesReturn.manage',
+  '/warranty': 'warranty.manage', '/accounts': 'accounts.view', '/expenses': 'expenses.manage', '/reports': 'reports.view',
+};

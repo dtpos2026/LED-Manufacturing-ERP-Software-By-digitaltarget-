@@ -44,9 +44,10 @@ export function registerIpc(db: Db, opts: Opts): void {
     app.relaunch(); app.exit(0); return { restarted: true };
   });
   native('print:pdf', null, async (p) => {
-    const w = win(); const r = await dialog.showSaveDialog(w, { title: 'Save PDF', defaultPath: `${String(p?.name ?? 'document').replace(/[^\w.-]+/g, '_')}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1);   // print at true size, not the screen-fit zoom
+    try { const r = await dialog.showSaveDialog(w, { title: 'Save PDF', defaultPath: `${String(p?.name ?? 'document').replace(/[^\w.-]+/g, '_')}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (r.canceled || !r.filePath) return { canceled: true };
-    fs.writeFileSync(r.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })); return { file: r.filePath };
+    fs.writeFileSync(r.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })); return { file: r.filePath }; } finally { w.webContents.setZoomFactor(zoom); }
   });
-  native('print:print', null, async () => { win().webContents.print({ silent: false, printBackground: true }); return true; });
+  native('print:print', null, async () => { const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1); await new Promise<void>((done) => w.webContents.print({ silent: false, printBackground: true }, () => done())); w.webContents.setZoomFactor(zoom); return true; });
 }

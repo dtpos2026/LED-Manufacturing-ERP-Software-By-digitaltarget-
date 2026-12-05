@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Clock, ChevronDown, UserRound } from 'lucide-react';
+import { CalendarDays, Clock, ChevronDown, UserRound, LogOut } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
 
 export function useNow() {
   const [now, setNow] = useState(new Date());
@@ -26,10 +27,16 @@ export function TimeBlock() {
       <div className="leading-tight"><div className="font-semibold text-[17px]">{n.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div><div className="opacity-70 text-sm">({tzName()})</div></div></div>
   );
 }
-export function AdminChip({ tone = 'primary', name = 'Admin' }: { tone?: 'primary' | 'dark'; name?: string }) {
+export function AdminChip({ tone = 'primary', name }: { tone?: 'primary' | 'dark'; name?: string }) {
+  const { session, signOut } = useAuth(); const [open, setOpen] = useState(false);
   return (
-    <button className="flex items-center gap-2.5 font-semibold text-[16px]">
-      <span className="h-10 w-10 rounded-full grid place-items-center text-white" style={{ background: tone === 'primary' ? 'var(--primary)' : '#222' }}><UserRound size={22} /></span>{name}<ChevronDown size={16} /></button>
+    <div className="relative">
+      <button onClick={() => setOpen(!open)} className="flex items-center gap-2.5 font-semibold text-[16px]">
+        <span className="h-10 w-10 rounded-full grid place-items-center text-white" style={{ background: tone === 'primary' ? 'var(--primary)' : '#222' }}><UserRound size={22} /></span>{name ?? session?.fullName ?? 'User'}<ChevronDown size={16} /></button>
+      {open && <div className="absolute right-0 top-12 z-40 card text-ink w-52 py-1 shadow-xl">
+        <div className="px-4 py-2 text-xs text-muted border-b border-line">{session?.username} · {session?.role}</div>
+        <button onClick={() => void signOut()} className="w-full flex items-center gap-2 px-4 py-2 text-sm hover:bg-black/5"><LogOut size={16} />Sign out</button></div>}
+    </div>
   );
 }
 export const Divider = ({ className = '' }: { className?: string }) => <span className={`h-10 w-px bg-current opacity-25 ${className}`} />;
