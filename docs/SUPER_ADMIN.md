@@ -78,3 +78,11 @@ npm run login          # firebase login
 npm run deploy         # firestore rules + indexes + panel hosting
 npm run deploy:functions   # licence Cloud Functions (needs Blaze plan + LICENSE_SIGNING_KEY secret)
 ```
+
+## Free Spark plan (no Blaze)
+Works on Spark: Authentication, Firestore, Hosting (panel), companies, themes, modules, support tickets, activity log, settings.
+Needs Blaze (Cloud Functions): licence generate/renew/suspend/revoke, device block, invoices/payments, staff roles by email.
+Those screens show a "view only" notice while `VITE_FUNCTIONS_ENABLED=false` (default in `admin/.env.local`). Cloud Storage is not used anywhere
+(logos are stored inside Firestore). Staff roles still work on Spark via `node firebase/scripts/set-role.mjs email role`.
+The Windows app runs standalone (no licence check) until `licensePublicKey` is filled in `desktop/cloud.config.json`.
+When you upgrade to Blaze: set `VITE_FUNCTIONS_ENABLED=true`, run 3-SETUP-LICENSE-KEY.bat, rebuild the panel and deploy.

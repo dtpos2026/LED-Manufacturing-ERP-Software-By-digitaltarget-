@@ -6,7 +6,7 @@ import { db } from '@/firebase';
 import { useAuth } from '@/auth';
 import { useLive } from '@/lib/data';
 import { callFn, dateOf } from '@/lib/fn';
-import { Empty, Field, Modal, Pill, Title } from '@/components/ui';
+import { Empty, Field, Modal, Pill, Title, FunctionsNotice } from '@/components/ui';
 
 interface Lic { id: string; companyId: string; productId: string; plan: string; status: string; maxDevices: number; keyHint: string; expiresAt: number | null; statusReason?: string }
 interface Co { id: string; name: string }
@@ -27,7 +27,7 @@ export default function Licenses() {
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (<>
-    <Title title="Licenses" sub="Generate, renew, suspend and revoke. Keys are shown once and stored only as a hash." right={admin && <button className="btn btn-primary" onClick={() => { setErr(''); setOpen(true); }}><Plus size={18} />Generate Licence</button>} />
+    <FunctionsNotice /><Title title="Licenses" sub="Generate, renew, suspend and revoke. Keys are shown once and stored only as a hash." right={admin && <button className="btn btn-primary" onClick={() => { setErr(''); setOpen(true); }}><Plus size={18} />Generate Licence</button>} />
     {msg && <div className="card p-3 mb-4 text-sm fade-up">{msg}</div>}
     <div className="card overflow-hidden fade-up">{lic.error ? <Empty text={lic.error} /> : lic.rows.length === 0 ? <Empty text="No licences yet." /> : (
       <table className="w-full text-sm"><thead className="bg-soft text-left"><tr><th className="px-5 py-3">Company</th><th>Plan</th><th>Key</th><th>Devices</th><th>Expires</th><th>Status</th><th className="pr-5 text-right">Actions</th></tr></thead><tbody>

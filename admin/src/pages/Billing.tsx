@@ -6,7 +6,7 @@ import { db } from '@/firebase';
 import { useAuth } from '@/auth';
 import { useLive } from '@/lib/data';
 import { callFn, dateOf, money } from '@/lib/fn';
-import { Empty, Field, Modal, Pill, Title } from '@/components/ui';
+import { Empty, Field, Modal, Pill, Title, FunctionsNotice } from '@/components/ui';
 
 interface Inv { id: string; invoiceNo: string; companyId: string; items: { description: string; qty: number; rate: number }[]; subtotal: number; discount: number; total: number; paidAmount: number; status: string; issuedAt: number; dueDate: number }
 interface Pay { id: string; invoiceNo: string; companyId: string; amount: number; method: string; receivedAt: number; reference?: string }
@@ -41,7 +41,7 @@ export default function Billing() {
   };
   const tone = (s: string) => (s === 'paid' ? 'green' : s === 'partial' ? 'orange' : s === 'void' ? 'grey' : 'red') as 'green';
   const receivable = inv.rows.filter((i) => i.status !== 'void').reduce((s, i) => s + i.total - i.paidAmount, 0);
-  return (<><Title title="Billing" sub={`Outstanding: ${money(receivable)}`} right={can && <button className="btn btn-primary" onClick={() => { setErr(''); setForm({ companyId: '', description: 'Software licence', qty: '1', rate: '', discount: '' }); }}><Plus size={18} />New Invoice</button>} />
+  return (<><FunctionsNotice /><Title title="Billing" sub={`Outstanding: ${money(receivable)}`} right={can && <button className="btn btn-primary" onClick={() => { setErr(''); setForm({ companyId: '', description: 'Software licence', qty: '1', rate: '', discount: '' }); }}><Plus size={18} />New Invoice</button>} />
     {msg && <div className="card p-3 mb-4 text-sm">{msg}</div>}
     <div className="card overflow-hidden fade-up mb-6">{inv.error ? <Empty text={inv.error} /> : inv.rows.length === 0 ? <Empty text="No invoices yet." /> : (
       <table className="w-full text-sm"><thead className="bg-soft text-left"><tr><th className="px-5 py-3">Invoice</th><th>Company</th><th>Issued</th><th>Due</th><th className="text-right">Total</th><th className="text-right">Paid</th><th>Status</th><th className="pr-5 text-right">Actions</th></tr></thead><tbody>

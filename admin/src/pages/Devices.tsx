@@ -5,7 +5,7 @@ import { db } from '@/firebase';
 import { useAuth } from '@/auth';
 import { useLive, tsMs } from '@/lib/data';
 import { callFn } from '@/lib/fn';
-import { Empty, Pill, Title } from '@/components/ui';
+import { Empty, Pill, Title, FunctionsNotice } from '@/components/ui';
 
 interface Dev { id: string; companyId: string; computerName?: string; windowsVersion?: string; appVersion?: string; status: string; firstSeen?: number; lastSeen?: unknown; statusReason?: string }
 interface Co { id: string; name: string }
@@ -19,7 +19,7 @@ export default function Devices() {
     try { await callFn('setDeviceStatus', { deviceId: d.id, status, reason }); setMsg('Done.'); } catch (e) { setMsg((e as Error).message); }
   };
   const t = (s: string) => (s === 'active' ? 'green' : s === 'blocked' ? 'red' : 'grey') as 'green';
-  return (<><Title title="Devices" sub="Every Windows computer that activated a licence. Blocked or removed devices lose access at their next check." />
+  return (<><FunctionsNotice /><Title title="Devices" sub="Every Windows computer that activated a licence. Blocked or removed devices lose access at their next check." />
     {msg && <div className="card p-3 mb-4 text-sm">{msg}</div>}
     <div className="card overflow-hidden fade-up">{dev.error ? <Empty text={dev.error} /> : dev.rows.length === 0 ? <Empty text="No devices have activated yet." /> : (
       <table className="w-full text-sm"><thead className="bg-soft text-left"><tr><th className="px-5 py-3">Computer</th><th>Company</th><th>Windows</th><th>App</th><th>Last seen</th><th>Status</th><th className="pr-5 text-right">Actions</th></tr></thead><tbody>
