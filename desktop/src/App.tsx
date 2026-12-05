@@ -19,7 +19,8 @@ import { ThemeProvider } from '@/lib/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { ToastProvider, useToast } from '@/components/kit';
 import { call } from '@/lib/api';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import Splash, { splashWanted } from '@/components/Splash';
 import { PERM, MODULES } from '@/components/nav';
 import { LicenseProvider, useLicense } from '@/lib/license';
 import LicenseScreen from '@/pages/LicenseScreen';
@@ -52,4 +53,7 @@ function Gate() {
     </Route></Routes></HashRouter>
   );
 }
-export default function App() { return <ThemeProvider><ToastProvider><LicenseProvider><AuthProvider><Gate /></AuthProvider></LicenseProvider></ToastProvider></ThemeProvider>; }
+export default function App() {
+  const [splash, setSplash] = useState(splashWanted());   // opening screen: once per launch; the app loads underneath meanwhile
+  return <ThemeProvider><ToastProvider><LicenseProvider><AuthProvider><Gate /></AuthProvider></LicenseProvider>{splash && <Splash onDone={() => setSplash(false)} />}</ToastProvider></ThemeProvider>;
+}

@@ -73,3 +73,29 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
   .modal-back { position: absolute !important; display: block !important; background: none !important; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important; width: 100%; }
   .modal-card, .modal-body { max-height: none !important; overflow: visible !important; width: 100% !important; border: 0 !important; box-shadow: none !important; animation: none !important; transform: none !important; opacity: 1 !important; }
 }
+
+/* ---- Opening (splash) screen ---- */
+.splash { position: fixed; inset: 0; z-index: 100; overflow: hidden; color: #fff; background: #12002b; transition: opacity .45s ease; cursor: pointer; }
+.splash-out { opacity: 0; pointer-events: none; }
+.splash-bg { position: absolute; inset: 0; background: radial-gradient(circle at 50% 38%, #7B2CBF 0%, #3C096C 38%, #12002b 78%); animation: splashBreath 6s ease-in-out infinite; }
+.splash-dot { position: absolute; bottom: -12px; width: 6px; height: 6px; border-radius: 50%; background: #FFD166; opacity: 0; box-shadow: 0 0 12px #FFD166; animation: splashRise linear infinite; }
+.splash-logo { animation: splashLogo 1s cubic-bezier(.2,1.4,.4,1) both, splashGlow 2.6s ease-in-out 1s infinite; }
+.splash-title { margin-top: 26px; font-size: 38px; font-weight: 800; letter-spacing: .14em; animation: splashTitle 1s ease both; opacity: 0; }
+.splash-line { height: 3px; width: 0; margin-top: 14px; border-radius: 2px; background: linear-gradient(90deg, transparent, #FFD166, transparent); animation: splashLine .9s ease forwards; }
+.splash-sub { margin-top: 12px; font-size: 16px; letter-spacing: .24em; text-transform: uppercase; color: #E0C3FC; opacity: 0; animation: fadeUp .8s ease forwards; }
+.splash-rise { opacity: 0; animation: fadeUp .8s ease forwards; }
+.splash-card { margin-top: 26px; padding: 18px 28px; max-width: 880px; border-radius: 18px; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .18); backdrop-filter: blur(6px); cursor: default; }
+.splash-link { display: inline-flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; }
+a.splash-link:hover { color: #FFD166; }
+.splash-social { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .12); color: #fff; transition: transform .2s, background .2s; }
+.splash-social:hover { background: #FFD166; color: #3C096C; transform: translateY(-3px) scale(1.08); }
+.splash-bar { position: absolute; bottom: 52px; width: 240px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .15); overflow: hidden; }
+.splash-bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #FFD166, #FFB703); animation: splashBar linear forwards; }
+@keyframes splashBreath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes splashRise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-105vh); opacity: 0; } }
+@keyframes splashLogo { from { opacity: 0; transform: scale(.4) rotate(-12deg); } to { opacity: 1; transform: none; } }
+@keyframes splashGlow { 0%, 100% { filter: drop-shadow(0 0 14px rgb(255 209 102 / .35)); } 50% { filter: drop-shadow(0 0 34px rgb(255 209 102 / .85)); } }
+@keyframes splashTitle { from { opacity: 0; letter-spacing: .5em; } to { opacity: 1; letter-spacing: .14em; } }
+@keyframes splashLine { to { width: min(420px, 60vw); } }
+@keyframes splashBar { to { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .splash-bg, .splash-dot, .splash-logo, .splash-title, .splash-line, .splash-sub, .splash-rise, .splash-bar span { animation: none !important; opacity: 1; width: auto; } .splash-dot { display: none; } .splash-line { width: 320px; } .splash-bar span { width: 100%; } }
