@@ -1,0 +1,22 @@
+LED BULB MANUFACTURING ERP  -  by Digital Target
+=================================================
+Install Node.js 22 (LTS) first: https://nodejs.org   (check with:  node -v)
+
+HOW TO RUN A COMMAND: open the folder in File Explorer, click the address bar at the top,
+type  cmd  and press Enter. A black window opens INSIDE that folder. Type the commands there.
+
+A) WINDOWS APP  -> open the folder  "desktop"  , open cmd there, run:
+      npm install
+      npm run build
+      npm run dist
+   Installer appears in  desktop\release\   (if "symbolic link" error: open cmd as Administrator)
+
+B) SUPER ADMIN PANEL  -> open the folder  "admin"  , open cmd there, run:
+      npm install
+      npm run build
+      npm run login
+      npm run deploy
+   Panel opens at  https://led-manufacturing-erp-dt.web.app
+
+(Running the same commands from the main folder also works.)
+If anything fails, copy the red text and send it.

@@ -1,6 +1,35 @@
 {
-  "name": "dt-super-admin", "version": "0.1.0", "private": true, "description": "DT Super Admin - Powered by Digital Target",
-  "scripts": { "dev": "vite", "build": "tsc --noEmit && vite build", "typecheck": "tsc --noEmit", "test": "vitest run --passWithNoTests" },
-  "dependencies": { "@dt/contracts": "*", "firebase": "^13.4.0", "lucide-react": "^1.88.0", "react": "^19.3.1", "react-dom": "^19.3.1", "react-router-dom": "^7.18.7", "zod": "^4.6.7" },
-  "devDependencies": { "@tailwindcss/vite": "^4.3.5", "@types/react": "^19.3.3", "@types/react-dom": "^19.3.0", "@vitejs/plugin-react": "^6.3.1", "firebase-tools": "^15.38.1", "tailwindcss": "^4.3.5", "typescript": "^7.0.2", "vite": "^8.4.1", "vitest": "^5.1.2" }
+  "name": "dt-super-admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DT Super Admin - Powered by Digital Target",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "prebuild": "node ../scripts/ensure-deps.mjs . && npm run build -w @dt/contracts",
+    "login": "firebase login",
+    "deploy": "npm run build && firebase deploy --only firestore:rules,firestore:indexes,hosting"
+  },
+  "dependencies": {
+    "@dt/contracts": "*",
+    "firebase": "^13.4.0",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "firebase-tools": "^15.38.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
 }

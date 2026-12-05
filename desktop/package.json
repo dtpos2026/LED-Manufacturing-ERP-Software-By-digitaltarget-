@@ -15,7 +15,8 @@
     "typecheck": "tsc -p tsconfig.electron.json --noEmit && tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
-    "dev:bridge": "node scripts/dev-bridge.mjs"
+    "dev:bridge": "node scripts/dev-bridge.mjs",
+    "prebuild": "node ../scripts/ensure-deps.mjs . && npm run build -w @dt/contracts"
   },
   "devDependencies": {
     "@dt/contracts": "*",
