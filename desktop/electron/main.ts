@@ -4,7 +4,7 @@ import { openDb, migrate } from './db/database';
 import { registerIpc } from './ipc';
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
-const migrationsDir = app.isPackaged ? path.join(process.resourcesPath, 'migrations') : path.join(__dirname, '../../electron/db/migrations');
+const migrationsDir = app.isPackaged ? path.join(process.resourcesPath, 'migrations') : path.join(__dirname, '../electron/db/migrations');
 
 /** The UI is designed on a 1600x900 canvas. The window's native zoom keeps that proportion on any laptop/PC screen. */
 const BASE_W = 1600, BASE_H = 900;
@@ -33,7 +33,7 @@ function createWindow(): void {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!isDev || !url.startsWith(process.env.VITE_DEV_SERVER_URL!)) e.preventDefault(); });
   if (isDev) void win.loadURL(process.env.VITE_DEV_SERVER_URL!);
-  else void win.loadFile(path.join(__dirname, '../../dist/index.html'));
+  else void win.loadFile(path.join(__dirname, '../dist/index.html'));
 }
 
 app.whenReady().then(() => {

@@ -1,8 +1,8 @@
 // Development helper: serves the real IPC registry over HTTP so the UI can be exercised in a browser without Electron.
 import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url); const here = path.dirname(fileURLToPath(import.meta.url));
-const { openDb, migrate } = require(path.join(here, '../dist-electron/electron/db/database.js'));
-const { dispatch } = require(path.join(here, '../dist-electron/electron/ipc/registry.js'));
+const { openDb, migrate } = require(path.join(here, '../dist-electron/database.js'));
+const { dispatch } = require(path.join(here, '../dist-electron/registry.js'));
 const db = openDb(process.env.DB ?? ':memory:'); migrate(db, path.join(here, '../electron/db/migrations'));
 const env = { db, session: null, setSession(s) { env.session = s; } };
 http.createServer((req, res) => {
