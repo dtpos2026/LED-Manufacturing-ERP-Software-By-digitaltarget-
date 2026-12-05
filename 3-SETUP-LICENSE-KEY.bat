@@ -8,8 +8,8 @@ echo Keep license-private.pem safe. Never share it.
 pause
 call npx firebase login || goto :fail
 call npx firebase functions:secrets:set LICENSE_SIGNING_KEY < license-private.pem || goto :fail
-call npm run build -w functions || goto :fail
-call npx firebase deploy --only functions || goto :fail
+call npm run build:contracts || goto :fail
+call npm run deploy:functions || goto :fail
 echo DONE.
 pause
 exit /b 0

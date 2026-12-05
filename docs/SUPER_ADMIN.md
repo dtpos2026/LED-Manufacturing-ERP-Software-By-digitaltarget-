@@ -68,3 +68,13 @@ Rules tests: `npm test -w firebase` (starts the emulator itself).
 - Themes are written by Super Admin only, and the version must increase by exactly 1 (the Windows app's listener uses it).
 - Activity log is append-only; entries must be recorded as the signed-in admin with a server timestamp.
 - Company data is archived, never deleted. Disabling a module never deletes customer data.
+
+## Short commands (from the repository root)
+```bash
+npm install            # also builds the shared package
+npm run build          # builds contracts, admin panel, functions and desktop app
+npm run dist           # Windows installer -> desktop/release (run on Windows)
+npm run login          # firebase login
+npm run deploy         # firestore rules + indexes + panel hosting
+npm run deploy:functions   # licence Cloud Functions (needs Blaze plan + LICENSE_SIGNING_KEY secret)
+```
