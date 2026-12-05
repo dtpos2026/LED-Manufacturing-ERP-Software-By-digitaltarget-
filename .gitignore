@@ -16,3 +16,6 @@ lib
 
 service-account*.json
 *-firebase-adminsdk-*.json
+license-private.pem
+*.pem
+desktop/e2e-*.png

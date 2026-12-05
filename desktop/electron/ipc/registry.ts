@@ -12,8 +12,9 @@ import * as S from '../services/sales';
 import * as A from '../services/accounting';
 import * as K from '../services/backup';
 import { dashboardSummary } from '../services/dashboard';
+import * as LIC from '../services/license';
 
-export interface Env { db: Db; session: Session | null; setSession(s: Session | null): void }
+export interface Env { db: Db; session: Session | null; setSession(s: Session | null): void; license?: { info(): LIC.LicenseInfo; activate(key: string, ctx: Ctx): Promise<LIC.LicenseInfo>; refresh(): Promise<unknown> } }
 type Fn = (e: Env, p: any, ctx: Ctx) => unknown;
 interface Entry { perm: string | null; write: boolean; fn: Fn }
 const R = (perm: string | null, fn: Fn): Entry => ({ perm, write: false, fn });
@@ -142,25 +143,30 @@ export const registry: Record<string, Entry> = {
   'reports:defective': R('reports.view', ({ db }) => A.defectiveReport(db)),
   'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),
   'backup:status': R('', ({ db }) => K.backupStatus(db)),
+
+  // --- licence (Digital Target Super Admin) ---
+  'license:status': R(null, (e) => e.license?.info() ?? { enforced: false, state: 'disabled', message: '', modules: null, deviceId: '', themeVersion: 0, offline: false }),
+  'license:activate': ({ perm: null, write: false, fn: (e, p, c) => { if (!e.license) throw new AppError('NO_CLOUD', 'Licensing is not configured in this build.'); return e.license.activate(str(p?.key, 'Enter your licence key'), c); } }) as Entry,
+  'license:refresh': R(null, async (e) => { await e.license?.refresh(); return e.license?.info(); }),
 };
 
 export type DispatchResult = { ok: true; data: unknown } | { ok: false; error: string };
 
 /** Single entry point for every IPC call: authentication, permission, validation errors and atomicity are decided here. */
-export function dispatch(env: Env, channel: string, payload: unknown): DispatchResult {
+export function dispatch(env: Env, channel: string, payload: unknown): DispatchResult | Promise<DispatchResult> {
   const entry = Object.prototype.hasOwnProperty.call(registry, channel) ? registry[channel] : undefined;
   if (!entry) return { ok: false, error: 'Unknown request' };
   try {
     const s = env.session;
+    const blocked = env.license ? LIC.gate(env.license.info(), channel) : null;
+    if (blocked) throw new AppError('LICENSE', blocked);
     if (entry.perm !== null) {
       if (!s) throw new AppError('AUTH', 'Please sign in first');
       if (entry.perm && !s.permissions.includes(entry.perm)) throw new AppError('FORBIDDEN', 'You do not have permission to do this.');
     }
     const ctx: Ctx = s ? { userId: s.userId, username: s.username } : { userId: null, username: 'anonymous' };
     const data = entry.write ? tx(env.db, () => entry.fn(env, payload, ctx)) : entry.fn(env, payload, ctx);
-    return { ok: true, data };
-  } catch (err) {
-    if (err instanceof z.ZodError) return { ok: false, error: err.issues.map((i) => i.message).join('; ') };
-    return { ok: false, error: friendly(err).message };
-  }
+    return data instanceof Promise ? data.then((d): DispatchResult => ({ ok: true, data: d }), fail) : { ok: true, data };
+  } catch (err) { return fail(err); }
 }
+const fail = (err: unknown): DispatchResult => err instanceof z.ZodError ? { ok: false, error: err.issues.map((i) => i.message).join('; ') } : { ok: false, error: friendly(err).message };

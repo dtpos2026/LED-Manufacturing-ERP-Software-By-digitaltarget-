@@ -1,6 +1,6 @@
 # DT Super Admin - setup & deployment
 Project: `led-manufacturing-erp-dt` (see `.firebaserc`). The Windows ERP stays **fully offline**; Firebase is used only by
-this web portal and (later) by the optional licence/theme/module sync in the Windows app.
+this web portal and by the licence / theme / module sync of the Windows app (a small background check; the ERP and all its data keep working offline).
 
 ## 1. One-time Firebase console steps (you)
 1. **Authentication > Sign-in method**: enable **Email/Password**.
@@ -16,24 +16,50 @@ GOOGLE_APPLICATION_CREDENTIALS=./service-account.json node firebase/scripts/set-
 ```
 Sign out/in once. Roles are Firebase **custom claims** (`superAdmin`, `admin`, `support`, `billing`) - the web app cannot grant them.
 
-## 3. Deploy
+## 3. Licence signing key (once)
+```bash
+node firebase/scripts/gen-license-keys.mjs                                  # creates license-private.pem (git-ignored) and prints the public key
+npx firebase functions:secrets:set LICENSE_SIGNING_KEY < license-private.pem   # private key lives only in Functions secrets
+```
+Paste the printed **public** key into `desktop/cloud.config.json` → `licensePublicKey` (JSON string with `\n`) and rebuild the installer.
+While `licensePublicKey` is empty the Windows app runs as a standalone build and enforces nothing. Back up `license-private.pem` safely:
+if it is lost, every installed app must be re-issued with a new public key.
+
+## 4. Deploy (Blaze plan required for Cloud Functions)
 ```bash
 npm install
+npm run build:contracts
 npm run build -w admin
 npx firebase login
-npx firebase deploy --only firestore:rules,firestore:indexes
-npx firebase deploy --only hosting
+npx firebase deploy --only firestore:rules,firestore:indexes,functions,hosting
 ```
-(`firebase deploy --only functions` is added with the Cloud Functions in Phase B.)
+Optional hardening once the web app is registered in **App Check** (reCAPTCHA v3 key): set `ENFORCE_APP_CHECK=true` for the functions.
+`verifyLicense` (called by the Windows app) intentionally does not require App Check because a desktop app cannot attest; it is protected by
+signed responses, hashed keys, per-device throttling (10 failures / 15 min) and device limits.
 Config values live in `admin/.env.local` (git-ignored; template: `admin/.env.example`). They are public web identifiers.
 
-## 4. Local development against emulators (no production data touched)
+## 5. Local development against emulators (no production data touched)
 ```bash
 npx firebase emulators:start --only auth,firestore --project led-manufacturing-erp-dt
 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node firebase/scripts/seed-emulator.mjs   # super@dt.test / Passw0rd!test ...
 VITE_USE_EMULATORS=true npm run dev -w admin
 ```
 Rules tests: `npm test -w firebase` (starts the emulator itself).
+
+## Daily use (panel)
+- **Companies** → add the customer. **Modules** → tick what they bought. **Themes** → their branding (Super Admin).
+- **Licenses → Generate**: choose company, plan, max devices. The key (`LED-XXXX-XXXX-XXXX-XXXX`) is shown **once**; give it to the customer.
+- Customer enters the key in the Windows app (first launch). The app caches a **signed** licence valid offline for 14 days
+  (never beyond the licence expiry) and re-checks about every 5 minutes while online (near real-time: suspend, module and theme changes arrive within minutes, not instantly).
+- **Suspend / Revoke / Reactivate / Renew** and **Devices → Block / Remove** take effect at the app's next check. Data is never deleted; the app shows a
+  licence screen and still allows sign-in and backup.
+- **Billing**: invoices (sequential numbers), payments, printable invoice. **Support**: ticket replies. **Activity Log**: audit trail (server-written for functions).
+- **Admins & Roles** (Super Admin): create the Firebase Auth user first (Console), then assign a role by email.
+
+## Known limits
+- Theme/module/licence sync is polling (about 5 min), not a live socket.
+- Customers' tickets are read/written by Firestore rules for a verified device; the Windows app has no ticket screen yet (staff can still create/answer tickets).
+- The Windows `.exe` is produced by CI (`desktop-build.yml`, windows-latest); it cannot be built on Linux.
 
 ## Security model (summary)
 - Default-deny Firestore rules; staff access by role claim; a Windows device gets a short-lived custom token carrying only

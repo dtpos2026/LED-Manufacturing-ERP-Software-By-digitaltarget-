@@ -33,7 +33,7 @@ export default function Companies() {
       else {
         const ref = doc(collection(db, COLLECTIONS.companies)); const id = ref.id; const b = writeBatch(db);
         b.set(ref, { ...d, companyId: id, archived: false, createdAt: serverTimestamp() });
-        b.set(doc(db, COLLECTIONS.moduleConfigurations, id), { companyId: id, productId: 'erp', enabled: [...ERP_MODULES], version: 1 });
+        b.set(doc(db, COLLECTIONS.moduleConfigurations, id), { companyId: id, productId: 'led-erp', enabled: [...ERP_MODULES], version: 1 });
         if (role === 'superAdmin') b.set(doc(db, COLLECTIONS.themes, id), { companyId: id, version: 1, config: { ...DEFAULT_THEME, appName: d.name }, updatedAt: Date.now(), updatedBy: auth.currentUser!.uid });
         await b.commit(); await logActivity('company.created', { name: d.name }, id);
       }

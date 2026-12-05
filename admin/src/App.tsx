@@ -6,7 +6,14 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Companies from './pages/Companies';
 import Themes from './pages/Themes';
-import Soon from './pages/Soon';
+import Licenses from './pages/Licenses';
+import Devices from './pages/Devices';
+import Modules from './pages/Modules';
+import Billing from './pages/Billing';
+import Support from './pages/Support';
+import Activity from './pages/Activity';
+import Admins from './pages/Admins';
+import Settings from './pages/Settings';
 
 function Gate() {
   const { user, role, loading, logout } = useAuth();
@@ -16,7 +23,8 @@ function Gate() {
     <p className="text-sm text-muted mt-2">{user.email} is not an authorised Digital Target staff account. Ask a Super Admin to assign you a role.</p><button onClick={logout} className="btn btn-primary mt-5">Sign out</button></div></div>);
   return (<Routes><Route element={<Shell />}>
     <Route index element={<Dashboard />} /><Route path="companies" element={<Companies />} /><Route path="themes" element={<Themes />} />
-    {['licenses', 'devices', 'modules', 'billing', 'support', 'activity', 'admins', 'settings'].map((p) => <Route key={p} path={p} element={<Soon />} />)}
+    <Route path="licenses" element={<Licenses />} /><Route path="devices" element={<Devices />} /><Route path="modules" element={<Modules />} /><Route path="billing" element={<Billing />} />
+    <Route path="support" element={<Support />} /><Route path="activity" element={<Activity />} /><Route path="admins" element={<Admins />} /><Route path="settings" element={<Settings />} />
     <Route path="*" element={<Navigate to="/" replace />} /></Route></Routes>);
 }
 export default function App() { return <AuthProvider><BrowserRouter><Gate /></BrowserRouter></AuthProvider>; }

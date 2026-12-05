@@ -1,6 +1,6 @@
 name: Firebase rules + admin
 on:
-  push: { branches: [main, 'claude/**'], paths: ['firebase/**', 'admin/**', 'packages/**', 'firebase.json'] }
+  push: { branches: [main, 'claude/**'], paths: ['firebase/**', 'admin/**', 'functions/**', 'packages/**', 'firebase.json', 'desktop/electron/services/license.ts'] }
   workflow_dispatch:
 jobs:
   rules-and-build:
@@ -13,7 +13,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
       - run: npm run build:contracts
-      - run: npm test -w firebase
+      - run: npm run typecheck -w functions && npm run build -w functions
+      - run: npm test -w firebase   # rules + functions core + desktop licence service against the emulators
       - run: npm run build -w admin
         env:
           VITE_FIREBASE_API_KEY: ci

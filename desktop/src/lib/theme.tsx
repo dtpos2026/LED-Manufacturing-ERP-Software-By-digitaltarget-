@@ -20,10 +20,11 @@ export function applyTheme(t: ThemeConfig) {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, set] = useState<ThemeConfig>(DEFAULT_THEME);
   useEffect(() => {
-    call<{ themeJson?: string | null }>('settings:get').then((s) => {
+    const load = () => call<{ themeJson?: string | null }>('settings:get').then((s) => {
       const parsed = s.themeJson ? ThemeConfigSchema.safeParse(JSON.parse(s.themeJson)) : null;
       if (parsed?.success) set(parsed.data);
     }).catch(() => undefined);
+    void load(); window.addEventListener('dt-theme-changed', load); return () => window.removeEventListener('dt-theme-changed', load);   // Super Admin pushed a new theme
   }, []);
   useEffect(() => applyTheme(theme), [theme]);
   const value = useMemo<Ctx>(() => ({ theme, presets: THEME_PRESETS, setTheme: async (t) => { await call('settings:saveTheme', t); set(t); } }), [theme]);

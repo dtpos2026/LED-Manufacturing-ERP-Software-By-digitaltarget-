@@ -8,6 +8,7 @@ import { NAV_SIMPLE, NAV_VIBRANT, NAV_VIBRANT_DARK, MODULES, PERM, type NavEntry
 import { AdminChip, DateBlock, Divider, StatusFooter, TimeBlock } from './shell-parts';
 import { usePlan } from '@/lib/plan';
 import { useAuth } from '@/lib/auth';
+import { useLicense } from '@/lib/license';
 import type { ThemeConfig } from '@dt/contracts';
 
 /** Brand lock-up. For names starting with "V" the red V-mark IS the first letter (as in the real VIBRANT logo). */
@@ -27,8 +28,8 @@ function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short 
 }
 
 function SideNav({ groups: all, variant }: { groups: NavEntry[][]; variant: 'block' | 'pill' }) {
-  let i = 0; const { can } = useAuth();
-  const groups = all.map((g) => g.filter((n) => can(PERM[n.to]))).filter((g) => g.length);
+  let i = 0; const { can } = useAuth(); const { allows } = useLicense();
+  const groups = all.map((g) => g.filter((n) => can(PERM[n.to]) && allows(MODULES.find((m) => m.to === n.to)?.module))).filter((g) => g.length);
   return (
     <nav className="flex-1 overflow-y-auto py-2">
       {groups.map((g, gi) => (
@@ -73,7 +74,7 @@ function VibrantLight({ t }: { t: ThemeConfig }) {
           <div className="p-3 pt-1">
             <div className="flex justify-center mb-2 scale-90"><Brand t={t} size={38} wordmark="text-[22px]" short /></div>
             {plan && <div className="rounded-lg px-3 py-2 flex items-center gap-3 border border-white/40 pop" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--primary) 70%, black), var(--primary))' }}>
-              <Star size={26} className="fill-white text-white shrink-0" /><div className="leading-tight"><div className="text-[13px] font-semibold">{plan.name}</div><div className="text-[19px] font-extrabold" style={{ color: '#FFD84D' }}>PKR {Math.round(plan.price / 100).toLocaleString('en-PK')}/-</div></div></div>}
+              <Star size={26} className="fill-white text-white shrink-0" /><div className="leading-tight"><div className="text-[13px] font-semibold">{plan.name}</div>{plan.price > 0 && <div className="text-[19px] font-extrabold" style={{ color: '#FFD84D' }}>PKR {Math.round(plan.price / 100).toLocaleString('en-PK')}/-</div>}</div></div>}
           </div>
         </aside>
         <main className="flex-1 overflow-y-auto px-6 py-3" key={useLocation().pathname}><div className="route-fade h-full"><Outlet /></div></main>

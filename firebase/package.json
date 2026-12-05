@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-dt-rules \"vitest run\""
+    "test": "firebase emulators:exec --only firestore,auth --project demo-dt-rules \"vitest run\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

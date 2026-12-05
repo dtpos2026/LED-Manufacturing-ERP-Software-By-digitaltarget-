@@ -4,8 +4,8 @@ Developed by **Digital Target - Software & Technologies**.
 | Folder | What |
 |---|---|
 | `desktop/` | Windows offline ERP (Electron + React + SQLite) |
-| `admin/` | DT Super Admin web panel (React + Firebase): login, companies, themes & branding, dashboard |
-| `functions/` | Firebase Cloud Functions (licences, device registration) - next |
+| `admin/` | DT Super Admin web panel (React + Firebase): companies, licences, devices, modules, themes, billing, support, activity log, admins |
+| `functions/` | Firebase Cloud Functions: licence verify/generate/renew/suspend/revoke, devices, admin roles, billing |
 | `firebase/` | Firestore rules, indexes, rules tests, scripts |
 | `packages/contracts/` | Shared theme / licence / module schemas |
 

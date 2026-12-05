@@ -1,4 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron';
+import os from 'node:os';
+import cloudConfig from '../../cloud.config.json';
+import * as LIC from '../services/license';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Db } from '../db/database';
@@ -11,12 +14,22 @@ interface Opts { dbPath: string; closeDb: () => void }
 
 export function registerIpc(db: Db, opts: Opts): void {
   let session: Session | null = null;
-  const env: Env = { db, get session() { return session; }, setSession: (s) => { session = s; } } as Env;
+  const cfg: LIC.CloudConfig = cloudConfig;
+  // The licence key is stored encrypted with the OS (Windows DPAPI). If encryption is unavailable we refuse to store it rather than keep it in plain text.
+  const vault: LIC.Vault = { encrypt: (s) => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this computer.'); return safeStorage.encryptString(s).toString('base64'); }, decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) };
+  const post: LIC.Post = async (fn, data) => {
+    const r = await fetch(`https://${cfg.region}-${cfg.projectId}.cloudfunctions.net/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }), signal: AbortSignal.timeout(15_000) });
+    const j = (await r.json()) as { result?: any; error?: { message: string } }; if (!j.result) throw new Error(j.error?.message ?? 'Licence server error'); return j.result;
+  };
+  const senv: LIC.SyncEnv = { cfg, vault, post, appVersion: app.getVersion(), computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}` };
+  const license = { info: () => LIC.evaluate(db, cfg), activate: (key: string, c: { userId: number | null; username: string }) => LIC.activate(db, senv, key, c), refresh: () => LIC.refresh(db, senv) };
+  const env: Env = { db, get session() { return session; }, setSession: (s) => { session = s; }, license } as Env;
+  if (LIC.enforced(cfg)) { void license.refresh(); setInterval(() => void license.refresh(), Math.max(1, cfg.syncMinutes) * 60_000).unref(); }
   const need = (perm: string): string | null => (!session ? 'Please sign in first' : session.permissions.includes(perm) ? null : 'You do not have permission to do this.');
   const ctx = () => ({ userId: session!.userId, username: session!.username });
   const win = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
 
-  for (const ch of Object.keys(registry)) ipcMain.handle(ch, (_e, payload: unknown): DispatchResult => dispatch(env, ch, payload));
+  for (const ch of Object.keys(registry)) ipcMain.handle(ch, (_e, payload: unknown) => dispatch(env, ch, payload));
 
   // --- native-only channels (dialogs, file system, printing, restart) ---
   const native = (ch: string, perm: string | null, fn: (p: any) => Promise<unknown>) => ipcMain.handle(ch, async (_e, p): Promise<DispatchResult> => {

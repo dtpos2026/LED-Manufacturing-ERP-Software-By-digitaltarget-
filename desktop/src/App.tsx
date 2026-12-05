@@ -20,18 +20,22 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { ToastProvider, useToast } from '@/components/kit';
 import { call } from '@/lib/api';
 import { useEffect } from 'react';
-import { PERM } from '@/components/nav';
+import { PERM, MODULES } from '@/components/nav';
+import { LicenseProvider, useLicense } from '@/lib/license';
+import LicenseScreen from '@/pages/LicenseScreen';
 
 const Guard = ({ to, children }: { to: string; children: ReactNode }) => {
-  const { can } = useAuth();
+  const { can } = useAuth(); const { allows } = useLicense();
+  if (!allows(MODULES.find((m) => m.to === to)?.module)) return <div className="card p-10 text-center text-muted">This feature is not included in your plan. Contact Digital Target to enable it.</div>;
   return can(PERM[to]) ? <>{children}</> : <div className="card p-10 text-center text-muted">You do not have access to this screen. Ask the Owner to update your role.</div>;
 };
 const R = (to: string, el: ReactNode) => <Route path={to.slice(1)} element={<Guard to={to}>{el}</Guard>} />;
 
 function Gate() {
-  const { ready, session, can } = useAuth(); const toast = useToast();
+  const { ready, session, can } = useAuth(); const toast = useToast(); const { info, backupOnly } = useLicense();
   useEffect(() => { if (session && can('backup.manage')) void call<{ due: boolean; daysSince: number | null }>('backup:status').then((b) => b.due && toast(b.daysSince == null ? 'No backup taken yet. Please back up your data (Settings → Backup).' : `Last backup was ${b.daysSince} days ago. Please back up (Settings → Backup).`, 'err')).catch(() => undefined); }, [session?.userId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!ready) return <div className="h-full grid place-items-center text-muted">Loading…</div>;
+  if (!ready || !info) return <div className="h-full grid place-items-center text-muted">Loading…</div>;
+  if (info.enforced && info.state !== 'active' && !backupOnly) return <LicenseScreen />;
   if (!session) return <Login />;
   return (
     <HashRouter><Routes><Route element={<Layout />}>
@@ -48,4 +52,4 @@ function Gate() {
     </Route></Routes></HashRouter>
   );
 }
-export default function App() { return <ThemeProvider><ToastProvider><AuthProvider><Gate /></AuthProvider></ToastProvider></ThemeProvider>; }
+export default function App() { return <ThemeProvider><ToastProvider><LicenseProvider><AuthProvider><Gate /></AuthProvider></LicenseProvider></ToastProvider></ThemeProvider>; }
