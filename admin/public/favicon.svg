@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A0033"/><stop offset=".55" stop-color="#3C096C"/><stop offset="1" stop-color="#7B2CBF"/></linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="50%"><stop offset="0" stop-color="#FFE9A8" stop-opacity=".95"/><stop offset=".45" stop-color="#FFC94D" stop-opacity=".35"/><stop offset="1" stop-color="#FFC94D" stop-opacity="0"/></radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF1C2"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B9B3C9"/><stop offset=".5" stop-color="#F4F1FA"/><stop offset="1" stop-color="#A39CB8"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="214" r="215" fill="url(#glow)"/>
+  <g stroke="#FFE08A" stroke-width="14" stroke-linecap="round" opacity=".95">
+    <path d="M256 36v34M120 92l24 24M392 92l-24 24M70 214h34M408 214h34M92 336l24-24M420 336l-24-24"/>
+  </g>
+  <!-- bulb glass -->
+  <path d="M256 82c-68 0-122 53-122 120 0 40 18 66 40 90 12 13 18 26 18 42v8h128v-8c0-16 6-29 18-42 22-24 40-50 40-90 0-67-54-120-122-120z" fill="url(#glass)"/>
+  <path d="M184 150c14-30 42-48 72-48" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".7"/>
+  <!-- Digital Target mark inside the bulb -->
+  <g transform="translate(256 202) scale(.47) translate(-256 -256)" fill="#3C096C">
+    <polygon points="134,134 246,134 134,246"/><polygon points="266,134 378,134 378,246 312,246"/>
+    <polygon points="134,266 246,266 246,378 190,378"/><polygon points="266,266 378,378 266,378"/>
+  </g>
+  <!-- screw base -->
+  <rect x="190" y="346" width="132" height="20" rx="10" fill="url(#metal)"/>
+  <rect x="196" y="372" width="120" height="20" rx="10" fill="url(#metal)"/>
+  <rect x="204" y="398" width="104" height="20" rx="10" fill="url(#metal)"/>
+  <path d="M226 424h60a30 30 0 0 1-60 0z" fill="#8F88A6"/>
+</svg>
