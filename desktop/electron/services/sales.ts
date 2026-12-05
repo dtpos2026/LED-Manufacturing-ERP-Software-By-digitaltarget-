@@ -186,3 +186,10 @@ export function decideClaim(db: Db, ctx: Ctx, id: number, approve: boolean, reas
 }
 export const listClaims = (db: Db) => all(db, `SELECT w.*, c.name customer_name, i.name product_name FROM warranty_claims w JOIN customers c ON c.id=w.customer_id JOIN items i ON i.id=w.product_item_id ORDER BY w.id DESC`);
 export { stockQty };
+
+/** The built-in "Walk-in Customer" used by the POS counter for cash sales without a named customer. */
+export function posWalkIn(db: Db, ctx: Ctx): number {
+  const c = one<{ id: number }>(db, "SELECT id FROM customers WHERE name='Walk-in Customer' LIMIT 1");
+  if (c) { run(db, 'UPDATE customers SET is_active=1 WHERE id=?', c.id); return c.id; }
+  return lastId(run(db, "INSERT INTO customers(name, phone, address) VALUES ('Walk-in Customer', NULL, 'Counter sale')"));
+}

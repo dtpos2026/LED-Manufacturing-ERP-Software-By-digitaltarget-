@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { LayoutDashboard, Building2, KeyRound, Monitor, Palette, Puzzle, CreditCard, Headphones, History, Users, Settings, Moon, Sun, CalendarDays, Clock, ChevronDown, LogOut, UserRound } from 'lucide-react';
 import { useAuth } from '@/auth';
 
-export const GeoMark = ({ size = 56 }: { size?: number }) => (<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden><path fill="#fff" d="M6 6h24L6 30zM34 6h24v24H44zM6 34h24v24H18zM34 34l24 24H34z" /></svg>);
+export const GeoMark = ({ size = 56 }: { size?: number }) => (<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden><path fill="#fff" d="M6 6h26v26zM32 6h26v26zM6 32h26v26zM32 32h26v26z" /></svg>);
 
 const NAV = [
   ['/', 'Dashboard', LayoutDashboard], ['/companies', 'Companies', Building2], ['/licenses', 'Licenses', KeyRound], ['/devices', 'Devices', Monitor],

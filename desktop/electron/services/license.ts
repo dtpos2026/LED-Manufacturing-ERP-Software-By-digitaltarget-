@@ -93,7 +93,7 @@ export async function refresh(db: Db, env: SyncEnv): Promise<{ ok: boolean; them
 /** Which module(s) a channel belongs to. A channel is allowed if ANY listed module is enabled; unlisted channels are always allowed. */
 const PREFIX: [RegExp, ModuleKey[]][] = [
   [/^(suppliers|customers):/, ['parties']], [/^(purchases|payments):/, ['purchases']], [/^warehouses:/, ['warehouses']], [/^items:save$/, ['rawMaterials', 'products']],
-  [/^bom:(save|list)$/, ['products', 'bom']], [/^production:/, ['production']], [/^(sales|receipts):/, ['sales']], [/^returns:/, ['salesReturn']], [/^replacements:/, ['replacement']],
+  [/^bom:(save|list)$/, ['products', 'bom']], [/^production:/, ['production']], [/^sales:(create|list|get|batch)$/, ['sales', 'pos']], [/^pos:/, ['pos']], [/^whatsapp:/, ['whatsapp']], [/^(sales|receipts):/, ['sales']], [/^returns:/, ['salesReturn']], [/^replacements:/, ['replacement']],
   [/^warranty:/, ['warranty']], [/^(accounts|vouchers|expenses):/, ['accounts']], [/^banks:save$/, ['accounts']], [/^reports:/, ['reports']], [/^audit:/, ['auditLogs']],
 ];
 export const modulesFor = (channel: string): ModuleKey[] | null => PREFIX.find(([re]) => re.test(channel))?.[1] ?? null;

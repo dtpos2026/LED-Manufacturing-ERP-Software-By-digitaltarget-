@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
 import os from 'node:os';
 import cloudConfig from '../../cloud.config.json';
 import * as LIC from '../services/license';
@@ -62,5 +62,19 @@ export function registerIpc(db: Db, opts: Opts): void {
     if (r.canceled || !r.filePath) return { canceled: true };
     fs.writeFileSync(r.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })); return { file: r.filePath }; } finally { w.webContents.setZoomFactor(zoom); }
   });
-  native('print:print', null, async () => { const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1); await new Promise<void>((done) => w.webContents.print({ silent: false, printBackground: true }, () => done())); w.webContents.setZoomFactor(zoom); return true; });
+  native('print:print', null, async (p) => { const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1); await new Promise<void>((done) => w.webContents.print({ silent: !!p?.silent, printBackground: true, ...(p?.receipt ? { pageSize: { width: 80_000, height: 297_000 }, margins: { marginType: 'none' as const } } : {}) }, () => done())); w.webContents.setZoomFactor(zoom); return true; });
+
+  // --- WhatsApp: opens the official WhatsApp Web in its own window. The user scans the QR code once with their phone; the session is kept on this computer. ---
+  let waWin: BrowserWindow | null = null;
+  native('whatsapp:open', null, async (p) => {
+    const phone = String(p?.phone ?? '').replace(/\D/g, ''), text = String(p?.text ?? '').slice(0, 1500);
+    const url = phone ? `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(text)}` : 'https://web.whatsapp.com/';
+    if (!waWin || waWin.isDestroyed()) {
+      waWin = new BrowserWindow({ width: 1100, height: 760, title: 'WhatsApp - LED Bulb ERP', autoHideMenuBar: true, webPreferences: { partition: 'persist:whatsapp', contextIsolation: true, nodeIntegration: false, sandbox: true } });
+      waWin.webContents.setUserAgent(`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`);
+      waWin.webContents.setWindowOpenHandler(({ url: u }) => { if (/^https:\/\//.test(u)) void shell.openExternal(u); return { action: 'deny' }; });
+      waWin.webContents.on('will-navigate', (ev, u) => { if (!/^https:\/\/([\w-]+\.)?whatsapp\.com\//.test(u)) { ev.preventDefault(); if (/^https:\/\//.test(u)) void shell.openExternal(u); } });
+    }
+    await waWin.loadURL(url); waWin.show(); waWin.focus(); return true;
+  });
 }

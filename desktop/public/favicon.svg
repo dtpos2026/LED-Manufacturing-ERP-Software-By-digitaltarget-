@@ -1,24 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A0033"/><stop offset=".55" stop-color="#3C096C"/><stop offset="1" stop-color="#7B2CBF"/></linearGradient>
-    <radialGradient id="glow" cx="50%" cy="41%" r="46%"><stop offset="0" stop-color="#C77DFF" stop-opacity=".55"/><stop offset=".6" stop-color="#9D4EDD" stop-opacity=".18"/><stop offset="1" stop-color="#9D4EDD" stop-opacity="0"/></radialGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A189A" stop-opacity=".75"/><stop offset="1" stop-color="#240046" stop-opacity=".85"/></linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE9A8"/><stop offset="1" stop-color="#FFB703"/></linearGradient>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B9B3C9"/><stop offset=".5" stop-color="#F4F1FA"/><stop offset="1" stop-color="#A39CB8"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A0A4A"/><stop offset="1" stop-color="#4C0F8A"/></linearGradient>
+    <linearGradient id="led" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF3B0"/><stop offset="1" stop-color="#FFB703"/></linearGradient>
+    <radialGradient id="halo"><stop offset="0" stop-color="#FFD166" stop-opacity=".55"/><stop offset="1" stop-color="#FFD166" stop-opacity="0"/></radialGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <circle cx="256" cy="215" r="225" fill="url(#glow)"/>
-  <!-- bulb: dark glass with glowing gold rim -->
-  <path id="b" d="M256 56c-78 0-140 60-140 138 0 46 21 76 46 104 14 15 21 30 21 48v8h146v-8c0-18 7-33 21-48 25-28 46-58 46-104 0-78-62-138-140-138z" fill="url(#glass)" stroke="url(#rim)" stroke-width="12" stroke-linejoin="round"/>
-  <path d="M168 128c16-34 48-56 88-56" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".45"/>
-  <!-- Digital Target logo, original shapes and white colour, unchanged proportions -->
-  <g transform="translate(256 196) scale(.62) translate(-256 -256)" fill="#FFFFFF">
-    <polygon points="134,134 246,134 134,246"/><polygon points="266,134 378,134 378,246 312,246"/>
-    <polygon points="134,266 246,266 246,378 190,378"/><polygon points="266,266 378,378 266,378"/>
-  </g>
-  <!-- screw base -->
-  <rect x="186" y="360" width="140" height="22" rx="11" fill="url(#metal)"/>
-  <rect x="192" y="388" width="128" height="22" rx="11" fill="url(#metal)"/>
-  <rect x="200" y="416" width="112" height="22" rx="11" fill="url(#metal)"/>
-  <path d="M228 444h56a28 28 0 0 1-56 0z" fill="#8F88A6"/>
+  <g transform="translate(106 106) scale(.88)"><circle cx="250" cy="110" r="190" fill="url(#halo)"/><polygon points="169,0 338,169 169,169" fill="url(#led)" filter="url(#soft)"/><polygon points="169,0 338,169 169,169" fill="url(#led)"/><g fill="#FFFFFF"><polygon points="0,0 169,0 169,169"/><polygon points="169,0 338,0 338,169"/><polygon points="0,169 169,169 169,338"/><polygon points="169,169 338,169 338,338"/></g></g>
 </svg>

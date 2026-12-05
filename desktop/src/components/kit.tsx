@@ -97,10 +97,10 @@ export const rs = (paisa: number) => (paisa / 100).toLocaleString('en-PK', { min
 export const qty = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString('en-PK');
 export const useDebounced = <T,>(v: T, ms = 250) => { const [d, set] = useState(v); useEffect(() => { const t = setTimeout(() => set(v), ms); return () => clearTimeout(t); }, [v, ms]); return d; };
 
-export function PrintBar({ name }: { name: string }) {
+export function PrintBar({ name, receipt }: { name: string; receipt?: boolean }) {
   const toast = useToast();
   const pdf = async () => { try { const r = await call<{ file?: string; canceled?: boolean }>('print:pdf', { name }); if (r?.file) toast('Saved: ' + r.file); } catch (e) { toast((e as Error).message, 'err'); } };
-  const print = async () => { try { await call('print:print'); } catch { window.print(); } };
-  return <div className="flex gap-2 no-print"><Btn onClick={print}><Printer size={16} />Print</Btn><Btn onClick={pdf}><FileDown size={16} />Save PDF</Btn></div>;
+  const print = async (silent = false) => { try { await call('print:print', { silent, receipt }); } catch { window.print(); } };
+  return <div className="flex gap-2 no-print"><Btn onClick={() => void print(false)}><Printer size={16} />Print</Btn><Btn onClick={() => void print(true)} title="Sends the invoice straight to your default printer, no dialog"><Printer size={16} />Quick print</Btn><Btn onClick={pdf}><FileDown size={16} />Save PDF</Btn></div>;
 }
 export const useMemoRows = <T,>(rows: T[] | undefined, f: (r: T) => boolean) => useMemo(() => (rows ?? []).filter(f), [rows, f]);

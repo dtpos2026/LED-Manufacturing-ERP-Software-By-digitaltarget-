@@ -3,7 +3,7 @@ import { z } from 'zod';
 /** Module keys used by the Super Admin (enable/disable) AND enforced inside the Windows app. */
 export const ERP_MODULES = [
   'dashboard', 'parties', 'purchases', 'rawMaterials', 'warehouses', 'products', 'bom', 'production',
-  'finishedStock', 'sales', 'salesReturn', 'replacement', 'warranty', 'accounts', 'reports', 'settings',
+  'finishedStock', 'sales', 'pos', 'whatsapp', 'salesReturn', 'replacement', 'warranty', 'accounts', 'reports', 'settings',
   'backup', 'auditLogs',
 ] as const;
 export const ModuleKeySchema = z.enum(ERP_MODULES);

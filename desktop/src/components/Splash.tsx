@@ -22,7 +22,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
   const finish = () => { if (!out) { setOut(true); setTimeout(onDone, 450); } };
   useEffect(() => { const t = setTimeout(finish, SHOW_MS); const k = (e: KeyboardEvent) => ['Enter', 'Escape', ' '].includes(e.key) && finish(); window.addEventListener('keydown', k); return () => { clearTimeout(t); window.removeEventListener('keydown', k); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const socials = (Object.entries(c.social) as [string, string][]).filter(([, v]) => v);
-  const hasContact = c.phones.length || c.whatsapp || c.email || c.website || c.address || socials.length;
+  const hasContact = c.phones.length || c.whatsapp || c.emails.length || c.website || c.address || socials.length;
   const d = (n: number) => ({ animationDelay: `${n}s` });
   return (
     <div className={`splash ${out ? 'splash-out' : ''}`} onClick={finish} role="presentation">
@@ -38,7 +38,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
             <div className="flex flex-wrap justify-center gap-x-8 gap-y-2 text-[15px]">
               {c.phones.map((p) => <a key={p} href={`tel:${p.replace(/\s/g, '')}`} className="splash-link"><Phone size={16} />{p}</a>)}
               {c.whatsapp && <a href={wa(c.whatsapp)} target="_blank" rel="noreferrer" className="splash-link"><MessageCircle size={16} />WhatsApp</a>}
-              {c.email && <a href={`mailto:${c.email}`} className="splash-link"><Mail size={16} />{c.email}</a>}
+              {c.emails.map((m) => <a key={m} href={`mailto:${m}`} className="splash-link"><Mail size={16} />{m}</a>)}
               {c.website && <a href={c.website} target="_blank" rel="noreferrer" className="splash-link"><Globe size={16} />{c.website.replace(/^https?:\/\//, '')}</a>}
               {c.address && <span className="splash-link"><MapPin size={16} />{c.address}</span>}
             </div>

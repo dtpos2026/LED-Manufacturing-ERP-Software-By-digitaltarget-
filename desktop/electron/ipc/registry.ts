@@ -38,14 +38,14 @@ export const registry: Record<string, Entry> = {
 
   // --- settings ---
   'settings:get': R('', ({ db }) => {
-    const row = one<any>(db, 'SELECT name, tagline, address, phone, email, ntn, currency, terms_en termsEn, terms_ur termsUr, invoice_footer_lang footerLang, backup_reminder_days reminderDays, theme_json themeJson FROM company_settings WHERE id=1')!;
+    const row = one<any>(db, 'SELECT name, tagline, address, phone, email, ntn, logo_path logo, currency, terms_en termsEn, terms_ur termsUr, invoice_footer_lang footerLang, backup_reminder_days reminderDays, theme_json themeJson FROM company_settings WHERE id=1')!;
     const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price')").map((r) => [r.key, r.value]));
     return { ...row, plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
   }),
   'settings:saveTheme': W('settings.manage', ({ db }, p) => { const t = ThemeConfigSchema.parse(p); run(db, "UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1", JSON.stringify(t)); return t; }),
   'settings:saveCompany': W('settings.manage', ({ db }, p, c) => {
-    const x = z.object({ name: z.string().trim().min(1), tagline: z.string().max(120).nullish(), address: z.string().max(250).nullish(), phone: z.string().max(40).nullish(), email: z.string().max(80).nullish(), ntn: z.string().max(40).nullish(), reminderDays: z.number().int().min(1).max(90), footerLang: z.enum(['en', 'ur', 'both']) }).parse(p);
-    run(db, "UPDATE company_settings SET name=?, tagline=?, address=?, phone=?, email=?, ntn=?, backup_reminder_days=?, invoice_footer_lang=?, updated_at=datetime('now') WHERE id=1", x.name, x.tagline ?? null, x.address ?? null, x.phone ?? null, x.email ?? null, x.ntn ?? null, x.reminderDays, x.footerLang);
+    const x = z.object({ name: z.string().trim().min(1), tagline: z.string().max(120).nullish(), address: z.string().max(250).nullish(), phone: z.string().max(40).nullish(), email: z.string().max(80).nullish(), ntn: z.string().max(40).nullish(), logo: z.string().max(450_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Logo must be a PNG, JPG or WEBP image').nullish(), reminderDays: z.number().int().min(1).max(90), footerLang: z.enum(['en', 'ur', 'both']) }).parse(p);
+    run(db, "UPDATE company_settings SET name=?, tagline=?, address=?, phone=?, email=?, ntn=?, logo_path=?, backup_reminder_days=?, invoice_footer_lang=?, updated_at=datetime('now') WHERE id=1", x.name, x.tagline ?? null, x.address ?? null, x.phone ?? null, x.email ?? null, x.ntn ?? null, x.logo ?? null, x.reminderDays, x.footerLang);
     audit(db, c, 'settings.company'); return true;
   }),
   /** Terms are stored exactly as typed; Urdu is never auto-translated. Past invoices keep their own snapshot. */
@@ -106,6 +106,7 @@ export const registry: Record<string, Entry> = {
   'sales:get': R('sales.manage', ({ db }, p) => S.getSale(db, num(p?.id))),
   'sales:create': W('sales.manage', ({ db }, p, c) => S.createSale(db, c, p)),
   'sales:reverse': W('transactions.reverse', ({ db }, p, c) => S.reverseSale(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+  'pos:walkin': W('sales.manage', ({ db }, _p, c) => S.posWalkIn(db, c)),
   'sales:batch': R('sales.manage', ({ db }, p) => S.defaultBatch(db, num(p?.productId))),
   'returns:list': R('salesReturn.manage', ({ db }) => S.listReturns(db)),
   'returns:create': W('salesReturn.manage', ({ db }, p, c) => S.createReturn(db, c, p)),

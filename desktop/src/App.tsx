@@ -15,6 +15,8 @@ import Warranty from '@/pages/Warranty';
 import Accounts from '@/pages/Accounts';
 import Expenses from '@/pages/Expenses';
 import Reports from '@/pages/Reports';
+import Pos from '@/pages/Pos';
+import Whatsapp from '@/pages/Whatsapp';
 import { ThemeProvider } from '@/lib/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { ToastProvider, useToast } from '@/components/kit';
@@ -44,7 +46,7 @@ function Gate() {
       {R('/suppliers', <Parties kind="SUPPLIER" />)}{R('/customers', <Parties kind="CUSTOMER" />)}
       {R('/raw-materials', <Items mode="materials" />)}{R('/products', <Items mode="products" />)}
       {R('/warehouses', <Warehouses />)}{R('/purchases', <Purchases />)}{R('/production', <Production />)}
-      {R('/sales', <Sales />)}{R('/sales-return', <Returns />)}{R('/warranty', <Warranty />)}
+      {R('/sales', <Sales />)}{R('/pos', <Pos />)}{R('/whatsapp', <Whatsapp />)}{R('/sales-return', <Returns />)}{R('/warranty', <Warranty />)}
       {R('/accounts', <Accounts />)}{R('/expenses', <Expenses />)}{R('/reports', <Reports />)}
       <Route path="settings" element={<Settings />} />
       <Route path="parties" element={<Navigate to="/customers" replace />} /><Route path="bom" element={<Navigate to="/products" replace />} />

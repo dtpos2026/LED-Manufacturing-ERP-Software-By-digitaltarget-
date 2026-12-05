@@ -11,7 +11,7 @@ export function BrandMark({ size = 56, color = 'var(--primary)', bolt = '#fff' }
 }
 /** Neutral Digital Target style mark (used when the brand name does not start with a V). */
 export function GeoMark({ size = 56, color = '#fff' }: { size?: number; color?: string }) {
-  return (<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden><path fill={color} d="M6 6h24L6 30zM34 6h24v24H44zM6 34h24v24H18zM34 34l24 24H34z" /></svg>);
+  return (<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden><path fill={color} d="M6 6h26v26zM32 6h26v26zM6 32h26v26zM32 32h26v26z" /></svg>);
 }
 
 /** Orange bell-flower hanging from a green stem (the VIBRANT lily). */

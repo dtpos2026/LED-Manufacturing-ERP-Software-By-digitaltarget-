@@ -7,9 +7,17 @@ import { useAuth } from '@/lib/auth';
 
 export function CompanyTab() {
   const q = useQuery<any>('settings:get'); const { act, busy } = useAct(); const [f, setF] = useState<any>(null);
-  useEffect(() => { if (q.data) setF({ name: q.data.name ?? '', tagline: q.data.tagline ?? '', address: q.data.address ?? '', phone: q.data.phone ?? '', email: q.data.email ?? '', ntn: q.data.ntn ?? '', reminderDays: q.data.reminderDays ?? 7, footerLang: q.data.footerLang ?? 'both' }); }, [q.data]);
+  useEffect(() => { if (q.data) setF({ name: q.data.name ?? '', tagline: q.data.tagline ?? '', address: q.data.address ?? '', phone: q.data.phone ?? '', email: q.data.email ?? '', ntn: q.data.ntn ?? '', logo: q.data.logo ?? '', reminderDays: q.data.reminderDays ?? 7, footerLang: q.data.footerLang ?? 'both' }); }, [q.data]);
   if (!f) return null; const u = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
-  return <div className="card p-6 max-w-3xl"><div className="grid grid-cols-2 gap-4"><Field label="Company name" className="col-span-2"><Inp value={f.name} onChange={u('name')} /></Field><Field label="Tagline"><Inp value={f.tagline} onChange={u('tagline')} /></Field><Field label="Phone"><Inp value={f.phone} onChange={u('phone')} /></Field>
+  const pick = (file?: File) => {   // resized in the browser so the stored logo stays small (max 360px, PNG keeps transparency)
+    if (!file) return; const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 360 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); setF((x: any) => ({ ...x, logo: cv.toDataURL('image/png') })); };
+    img.onerror = () => { URL.revokeObjectURL(url); alert('Could not read this image. Use PNG, JPG or WEBP.'); }; img.src = url;
+  };
+  return <div className="card p-6 max-w-3xl"><div className="grid grid-cols-2 gap-4">
+    <Field label="Company logo (printed on invoices and receipts)" className="col-span-2"><div className="flex items-center gap-4"><div className="h-20 w-40 rounded-lg border border-dashed grid place-items-center overflow-hidden bg-white">{f.logo ? <img src={f.logo} alt="Company logo" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-muted">No logo</span>}</div>
+      <label className="btn cursor-pointer">Upload logo<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => pick(e.target.files?.[0])} /></label>{f.logo && <Btn onClick={() => setF({ ...f, logo: '' })}>Remove</Btn>}</div></Field>
+    <Field label="Company name" className="col-span-2"><Inp value={f.name} onChange={u('name')} /></Field><Field label="Tagline"><Inp value={f.tagline} onChange={u('tagline')} /></Field><Field label="Phone"><Inp value={f.phone} onChange={u('phone')} /></Field>
     <Field label="Address" className="col-span-2"><Inp value={f.address} onChange={u('address')} /></Field><Field label="Email"><Inp value={f.email} onChange={u('email')} /></Field><Field label="NTN / tax number"><Inp value={f.ntn} onChange={u('ntn')} /></Field>
     <Field label="Terms printed on invoices"><Sel value={f.footerLang} onChange={u('footerLang')}><option value="both">English and Urdu</option><option value="en">English only</option><option value="ur">Urdu only</option></Sel></Field>
     <Field label="Backup reminder every (days)"><Inp type="number" min={1} max={90} value={f.reminderDays} onChange={(e) => setF({ ...f, reminderDays: Number(e.target.value) })} /></Field></div>
