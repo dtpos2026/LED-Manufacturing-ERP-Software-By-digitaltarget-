@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+  --color-brand: var(--brand); --color-brand-2: var(--brand-2); --color-side: var(--side); --color-page: var(--page);
+  --color-surface: var(--surface); --color-ink: var(--ink); --color-muted: var(--muted); --color-line: var(--line); --color-soft: var(--soft);
+  --font-sans: "Segoe UI", Inter, system-ui, sans-serif;
+}
+:root { --brand:#3C096C; --brand-2:#7B2CBF; --side:#2A0A4D; --page:#F5F3F9; --surface:#fff; --ink:#1E1B2E; --muted:#6B6880; --line:#E7E3F0; --soft:#F1ECF9; }
+.dark { --brand:#6D28D9; --brand-2:#A78BFA; --side:#150727; --page:#0F0B1A; --surface:#1A1429; --ink:#EDE9F7; --muted:#9A94B0; --line:#2C2442; --soft:#241B3A; }
+html, body, #root { height: 100%; } body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 3px rgb(30 10 60 / .06); }
+.input { width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px; padding: .55rem .75rem; font-size: .9rem; outline: none; transition: border-color .15s, box-shadow .15s; }
+.input:focus { border-color: var(--brand-2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-2) 25%, transparent); }
+.btn { display: inline-flex; align-items: center; gap: .5rem; border-radius: 10px; padding: .55rem 1rem; font-weight: 600; font-size: .9rem; transition: filter .15s, transform .1s; cursor: pointer; }
+.btn:active { transform: translateY(1px); } .btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: var(--brand); color: #fff; } .btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
+.btn-ghost { border: 1px solid var(--line); background: var(--surface); } .btn-ghost:hover:not(:disabled) { background: var(--soft); }
+.btn-danger { background: #DC2626; color: #fff; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fadeUp .4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .fade-up { animation: none; } }
+th { font-weight: 600; }

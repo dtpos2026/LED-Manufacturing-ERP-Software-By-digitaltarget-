@@ -1,0 +1,122 @@
+rules_version = '2';
+// DT Super Admin - Firestore Security Rules.
+// Roles come from Firebase Auth custom claims (set only by Cloud Functions / admin SDK):
+//   request.auth.token.role      in ['superAdmin','admin','support','billing']   (web panel staff)
+//   request.auth.token.companyId = <company id>                                  (a verified Windows device session)
+// Anything not matched below is denied. Licence documents are written ONLY by Cloud Functions (admin SDK bypasses rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function role() { return signedIn() && 'role' in request.auth.token ? request.auth.token.role : ''; }
+    function isSuper() { return role() == 'superAdmin'; }
+    function isAdmin() { return role() in ['superAdmin', 'admin']; }
+    function isStaff() { return role() in ['superAdmin', 'admin', 'support', 'billing']; }
+    function isSupport() { return role() in ['superAdmin', 'admin', 'support']; }
+    function isBilling() { return role() in ['superAdmin', 'billing']; }
+    function isDeviceOf(companyId) {
+      return signedIn() && 'companyId' in request.auth.token && request.auth.token.companyId == companyId
+        && 'deviceId' in request.auth.token;
+    }
+    function hex(c) { return c is string && c.matches('^#[0-9a-fA-F]{6}$'); }
+    function bumps() {   // version must go up by exactly one (1 on create)
+      return request.resource.data.version == (resource == null ? 1 : resource.data.version + 1);
+    }
+    function untouched(fields) { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields); }
+
+    // ---- staff directory (managed by Cloud Functions; staff can read their own record) ----
+    match /admins/{uid} {
+      allow read: if isSuper() || (signedIn() && request.auth.uid == uid);
+      allow write: if false;
+    }
+
+    // ---- companies ----
+    match /companies/{companyId} {
+      allow read: if isStaff() || isDeviceOf(companyId);
+      allow create: if isAdmin() && request.resource.data.companyId == companyId
+        && request.resource.data.name is string && request.resource.data.name.size() > 1 && request.resource.data.name.size() <= 120
+        && request.resource.data.archived == false;
+      allow update: if isAdmin() && untouched(['companyId', 'createdAt']);
+      allow delete: if false;                       // archive instead (archived: true)
+    }
+
+    // ---- software products & modules catalogue ----
+    match /softwareProducts/{productId} {
+      allow read: if isStaff();
+      allow write: if isSuper();
+    }
+
+    // ---- licences & devices: server-written only; staff read; the owning device may read its company's licence ----
+    match /licenses/{licenseId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+    match /devices/{deviceId} {
+      allow read: if isStaff() || (signedIn() && 'deviceId' in request.auth.token && request.auth.token.deviceId == deviceId);
+      allow write: if false;
+    }
+
+    // ---- themes: Super Admin writes; the company's own verified device listens ----
+    match /themes/{companyId} {
+      allow read: if isStaff() || isDeviceOf(companyId);
+      allow create, update: if isSuper() && request.resource.data.companyId == companyId && bumps()
+        && request.resource.data.config.presetId is string
+        && hex(request.resource.data.config.primary) && hex(request.resource.data.config.secondary)
+        && hex(request.resource.data.config.background) && hex(request.resource.data.config.sidebar) && hex(request.resource.data.config.text)
+        && request.resource.data.config.appName is string && request.resource.data.config.appName.size() > 0
+        && request.resource.data.config.dashboardLayout in ['vibrant-light', 'vibrant-dark', 'simple']
+        && (request.resource.data.config.get('logoUrl', null) == null || request.resource.data.config.logoUrl.size() < 300000)
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // ---- module permissions per company ----
+    match /moduleConfigurations/{companyId} {
+      allow read: if isStaff() || isDeviceOf(companyId);
+      allow create, update: if isAdmin() && request.resource.data.companyId == companyId && bumps()
+        && request.resource.data.enabled is list;
+      allow delete: if false;
+    }
+
+    // ---- billing & payments ----
+    match /billing/{id} {
+      allow read: if isBilling() || isAdmin();
+      allow create, update: if isBilling() && request.resource.data.companyId is string;
+      allow delete: if false;
+    }
+    match /payments/{id} {
+      allow read: if isBilling() || isAdmin();
+      allow create: if isBilling() && request.resource.data.companyId is string && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow update: if isBilling() && untouched(['companyId', 'amount', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // ---- support: staff full; a verified device may open/read tickets of its own company ----
+    match /supportTickets/{ticketId} {
+      allow read: if isSupport() || (isDeviceOf(resource.data.companyId));
+      allow create: if isSupport() || (isDeviceOf(request.resource.data.companyId) && request.resource.data.status == 'open');
+      allow update: if isSupport() && untouched(['companyId', 'createdAt']);
+      allow delete: if false;
+      match /messages/{messageId} {
+        allow read: if isSupport() || isDeviceOf(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.companyId);
+        allow create: if (isSupport() && request.resource.data.from == 'staff')
+          || (isDeviceOf(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.companyId) && request.resource.data.from == 'customer');
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- activity log: append-only; staff may only record events as themselves ----
+    match /activityLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isStaff() && request.resource.data.adminId == request.auth.uid
+        && request.resource.data.action is string && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---- global settings ----
+    match /systemSettings/{id} {
+      allow read: if isStaff();
+      allow write: if isSuper();
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ModuleKeySchema } from './modules';
+import { ModuleKeySchema } from './modules.js';
 
 export const LICENSE_PLANS = ['trial', 'monthly', 'annual', 'lifetime'] as const;
 export const LICENSE_STATUSES = ['active', 'suspended', 'revoked', 'expired'] as const;
