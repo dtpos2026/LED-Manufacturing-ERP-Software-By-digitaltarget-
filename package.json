@@ -9,7 +9,7 @@
     "firebase"
   ],
   "scripts": {
-    "postinstall": "npm run build:contracts",
+    "postinstall": "npm run build:contracts || echo contracts build skipped",
     "build:contracts": "npm run build -w @dt/contracts",
     "build": "npm run build:contracts && npm run build -w admin && npm run build -w functions && npm run build -w desktop",
     "dist": "npm run build:contracts && npm run dist -w desktop",
