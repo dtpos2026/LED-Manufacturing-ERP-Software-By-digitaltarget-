@@ -1,6 +1,7 @@
 /** Single allow-list of IPC channels, used by preload (renderer side) and main (handler side). */
-export const CHANNELS = ['app:info', 'dashboard:summary', 'settings:get', 'settings:saveTheme'] as const;
-export type Channel = (typeof CHANNELS)[number];
+/** Channels are declared once, in electron/ipc/registry.ts. The renderer may only send names of this shape; the main process rejects anything not registered. */
+export const CHANNEL_PATTERN = /^[a-z]+:[A-Za-z]+$/;
+export type Channel = string;
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type DashboardRange = 'month' | 'week';

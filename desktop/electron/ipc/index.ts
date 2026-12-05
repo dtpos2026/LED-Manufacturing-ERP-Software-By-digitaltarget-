@@ -1,35 +1,52 @@
-import { ipcMain } from 'electron';
-import { z } from 'zod';
-import { ThemeConfigSchema } from '@dt/contracts';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Db } from '../db/database';
-import { CHANNELS, type Channel, type IpcResult } from '../../shared/channels';
-import { dashboardSummary } from '../services/dashboard';
+import type { Session } from '../services/auth';
+import { createBackup, verifyBackup } from '../services/backup';
+import { audit, friendly } from '../services/core';
+import { dispatch, registry, type Env, type DispatchResult } from './registry';
 
-type Handler = (db: Db, payload: unknown) => unknown;
+interface Opts { dbPath: string; closeDb: () => void }
 
-const handlers: Record<Channel, Handler> = {
-  'app:info': () => ({ name: 'LED Bulb Manufacturing ERP', version: process.env.npm_package_version ?? '0.1.0', developer: 'Digital Target - Software & Technologies' }),
-  'dashboard:summary': (db, payload) => dashboardSummary(db, undefined, z.object({ range: z.enum(['month', 'week']).default('month') }).parse(payload ?? {}).range),
-  'settings:get': (db) => {
-    const row = db.prepare('SELECT name, tagline, address, phone, theme_json AS themeJson FROM company_settings WHERE id=1').get() as Record<string, unknown>;
-    const m = Object.fromEntries((db.prepare(`SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price')`).all() as { key: string; value: string }[]).map((r) => [r.key, r.value]));
-    return { ...row, plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
-  },
-  'settings:saveTheme': (db, payload) => {
-    const theme = ThemeConfigSchema.parse(payload);
-    db.prepare(`UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1`).run(JSON.stringify(theme));
-    return theme;
-  },
-};
+export function registerIpc(db: Db, opts: Opts): void {
+  let session: Session | null = null;
+  const env: Env = { db, get session() { return session; }, setSession: (s) => { session = s; } } as Env;
+  const need = (perm: string): string | null => (!session ? 'Please sign in first' : session.permissions.includes(perm) ? null : 'You do not have permission to do this.');
+  const ctx = () => ({ userId: session!.userId, username: session!.username });
+  const win = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
 
-export function registerIpc(db: Db): void {
-  for (const ch of CHANNELS) {
-    ipcMain.handle(ch, (_e, payload: unknown): IpcResult<unknown> => {
-      try { return { ok: true, data: handlers[ch](db, payload) }; }
-      catch (err) {
-        const msg = err instanceof z.ZodError ? err.issues.map((i) => i.message).join('; ') : (err as Error).message;
-        return { ok: false, error: msg };
-      }
-    });
-  }
+  for (const ch of Object.keys(registry)) ipcMain.handle(ch, (_e, payload: unknown): DispatchResult => dispatch(env, ch, payload));
+
+  // --- native-only channels (dialogs, file system, printing, restart) ---
+  const native = (ch: string, perm: string | null, fn: (p: any) => Promise<unknown>) => ipcMain.handle(ch, async (_e, p): Promise<DispatchResult> => {
+    try { const denied = perm ? need(perm) : null; if (denied) return { ok: false, error: denied }; return { ok: true, data: await fn(p) }; }
+    catch (e) { return { ok: false, error: friendly(e).message }; }
+  });
+  const stamp = () => new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+  native('backup:create', 'backup.manage', async (p) => {
+    let dest: string | undefined = p?.toFolder ? path.join(String(p.toFolder), `LED-ERP-backup-${stamp()}.db`) : undefined;
+    if (!dest) { const r = await dialog.showSaveDialog(win(), { title: 'Save backup', defaultPath: `LED-ERP-backup-${stamp()}.db`, filters: [{ name: 'ERP Backup', extensions: ['db'] }] }); if (r.canceled || !r.filePath) return { canceled: true }; dest = r.filePath; }
+    return createBackup(db, ctx(), dest);
+  });
+  native('backup:chooseFolder', 'backup.manage', async () => { const r = await dialog.showOpenDialog(win(), { title: 'Choose a folder or USB drive', properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
+  native('backup:restore', 'backup.manage', async () => {
+    const r = await dialog.showOpenDialog(win(), { title: 'Choose a backup to restore', properties: ['openFile'], filters: [{ name: 'ERP Backup', extensions: ['db'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    const file = r.filePaths[0], info = verifyBackup(file);
+    const ok = await dialog.showMessageBox(win(), { type: 'warning', buttons: ['Restore', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Restore backup', message: `Restore "${info.company}" from this backup?`, detail: 'All current data will be replaced by the backup. A safety copy of the current data is saved first. The application will restart.' });
+    if (ok.response !== 0) return { canceled: true };
+    audit(db, ctx(), 'backup.restore', 'backup', undefined, { file });
+    const safety = opts.dbPath.replace(/\.db$/, `.before-restore-${stamp()}.db`);
+    createBackup(db, ctx(), safety); opts.closeDb();
+    for (const x of ['-wal', '-shm']) fs.rmSync(opts.dbPath + x, { force: true });
+    fs.copyFileSync(file, opts.dbPath);
+    app.relaunch(); app.exit(0); return { restarted: true };
+  });
+  native('print:pdf', null, async (p) => {
+    const w = win(); const r = await dialog.showSaveDialog(w, { title: 'Save PDF', defaultPath: `${String(p?.name ?? 'document').replace(/[^\w.-]+/g, '_')}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    fs.writeFileSync(r.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })); return { file: r.filePath };
+  });
+  native('print:print', null, async () => { win().webContents.print({ silent: false, printBackground: true }); return true; });
 }

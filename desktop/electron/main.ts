@@ -42,9 +42,10 @@ app.whenReady().then(() => {
     : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; connect-src 'self'";
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': [csp] } }));
 
-  const db = openDb(path.join(app.getPath('userData'), 'data', 'erp.db'));
+  const dbPath = path.join(app.getPath('userData'), 'data', 'erp.db');
+  const db = openDb(dbPath);
   migrate(db, migrationsDir);
-  registerIpc(db);
+  registerIpc(db, { dbPath, closeDb: () => db.close() });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

@@ -1,0 +1,166 @@
+import { z } from 'zod';
+import { ThemeConfigSchema } from '@dt/contracts';
+import { tx, type Db } from '../db/database';
+import { AppError, Ctx, friendly, one, all, run, audit, today } from '../services/core';
+import type { Session } from '../services/auth';
+import * as auth from '../services/auth';
+import * as P from '../services/parties';
+import * as I from '../services/items';
+import * as B from '../services/purchases';
+import * as M from '../services/production';
+import * as S from '../services/sales';
+import * as A from '../services/accounting';
+import * as K from '../services/backup';
+import { dashboardSummary } from '../services/dashboard';
+
+export interface Env { db: Db; session: Session | null; setSession(s: Session | null): void }
+type Fn = (e: Env, p: any, ctx: Ctx) => unknown;
+interface Entry { perm: string | null; write: boolean; fn: Fn }
+const R = (perm: string | null, fn: Fn): Entry => ({ perm, write: false, fn });
+const W = (perm: string | null, fn: Fn): Entry => ({ perm, write: true, fn });
+const rng = (p: any) => [p?.from as string | undefined, p?.to as string | undefined] as const;
+const d = (p: any) => ({ from: p?.from ?? '2000-01-01', to: p?.to ?? '2999-12-31' });
+const str = (v: unknown, m = 'Value required') => { if (typeof v !== 'string' || !v.trim()) throw new AppError('INPUT', m); return v; };
+const num = (v: unknown, m = 'Invalid id') => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new AppError('INPUT', m); return v; };
+
+/** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
+export const registry: Record<string, Entry> = {
+  // --- session ---
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.0.0', developer: 'Digital Target - Software & Technologies' })),
+  'auth:status': R(null, ({ db, session }) => ({ needsSetup: auth.needsSetup(db), session })),
+  'auth:setup': W(null, (e, p) => { const s = auth.setupOwner(e.db, p); e.setSession(s); return s; }),
+  'auth:login': W(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),
+  'auth:logout': R(null, (e) => { e.setSession(null); return true; }),
+  'auth:changePassword': W('', (e, p, c) => auth.changeOwnPassword(e.db, c, str(p?.oldPassword), str(p?.newPassword))),
+
+  'dashboard:summary': R('dashboard.view', ({ db }, p) => dashboardSummary(db, undefined, z.object({ range: z.enum(['month', 'week']).default('month') }).parse(p ?? {}).range)),
+
+  // --- settings ---
+  'settings:get': R('', ({ db }) => {
+    const row = one<any>(db, 'SELECT name, tagline, address, phone, email, ntn, currency, terms_en termsEn, terms_ur termsUr, invoice_footer_lang footerLang, backup_reminder_days reminderDays, theme_json themeJson FROM company_settings WHERE id=1')!;
+    const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price')").map((r) => [r.key, r.value]));
+    return { ...row, plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
+  }),
+  'settings:saveTheme': W('settings.manage', ({ db }, p) => { const t = ThemeConfigSchema.parse(p); run(db, "UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1", JSON.stringify(t)); return t; }),
+  'settings:saveCompany': W('settings.manage', ({ db }, p, c) => {
+    const x = z.object({ name: z.string().trim().min(1), tagline: z.string().max(120).nullish(), address: z.string().max(250).nullish(), phone: z.string().max(40).nullish(), email: z.string().max(80).nullish(), ntn: z.string().max(40).nullish(), reminderDays: z.number().int().min(1).max(90), footerLang: z.enum(['en', 'ur', 'both']) }).parse(p);
+    run(db, "UPDATE company_settings SET name=?, tagline=?, address=?, phone=?, email=?, ntn=?, backup_reminder_days=?, invoice_footer_lang=?, updated_at=datetime('now') WHERE id=1", x.name, x.tagline ?? null, x.address ?? null, x.phone ?? null, x.email ?? null, x.ntn ?? null, x.reminderDays, x.footerLang);
+    audit(db, c, 'settings.company'); return true;
+  }),
+  /** Terms are stored exactly as typed; Urdu is never auto-translated. Past invoices keep their own snapshot. */
+  'settings:saveTerms': W('settings.manage', ({ db }, p, c) => { run(db, "UPDATE company_settings SET terms_en=?, terms_ur=?, updated_at=datetime('now') WHERE id=1", String(p?.termsEn ?? ''), String(p?.termsUr ?? '')); audit(db, c, 'settings.terms'); return true; }),
+
+  // --- users ---
+  'users:list': R('users.manage', ({ db }) => ({ users: auth.listUsers(db), roles: auth.listRoles(db), permissions: auth.listPermissions(db) })),
+  'users:save': W('users.manage', ({ db }, p, c) => auth.saveUser(db, c, p)),
+  'users:rolePermissions': R('users.manage', ({ db }, p) => auth.rolePermissions(db, num(p?.roleId))),
+  'users:saveRole': W('users.manage', ({ db }, p, c) => auth.saveRole(db, c, p)),
+
+  // --- parties ---
+  'suppliers:list': R('parties.manage', ({ db }, p) => P.listParties(db, 'SUPPLIER', p?.q, !!p?.all)),
+  'suppliers:save': W('parties.manage', ({ db }, p, c) => P.saveParty(db, c, 'SUPPLIER', p)),
+  'suppliers:ledger': R('parties.manage', ({ db }, p) => P.partyLedger(db, 'SUPPLIER', num(p?.id), ...rng(p))),
+  'customers:list': R('parties.manage', ({ db }, p) => P.listParties(db, 'CUSTOMER', p?.q, !!p?.all)),
+  'customers:save': W('parties.manage', ({ db }, p, c) => P.saveParty(db, c, 'CUSTOMER', p)),
+  'customers:ledger': R('parties.manage', ({ db }, p) => P.partyLedger(db, 'CUSTOMER', num(p?.id), ...rng(p))),
+
+  // --- items / warehouses / BOM ---
+  'items:list': R('', ({ db }, p) => I.listItems(db, p?.type, p?.q, !!p?.all)),
+  'items:save': W('rawMaterials.manage', ({ db }, p, c) => I.saveItem(db, c, p)),
+  'items:ledger': R('warehouses.view', ({ db }, p) => I.stockLedger(db, num(p?.id), ...rng(p))),
+  'warehouses:list': R('warehouses.view', ({ db }) => I.listWarehouses(db)),
+  'warehouses:stock': R('warehouses.view', ({ db }, p) => I.stockByWarehouse(db, str(p?.code))),
+  'warehouses:transfer': W('warehouses.transfer', ({ db }, p, c) => I.transferStock(db, c, p)),
+  'bom:list': R('products.manage', ({ db }) => I.listBoms(db)),
+  'bom:get': R('', ({ db }, p) => I.getBom(db, num(p?.productId))),
+  'bom:save': W('products.manage', ({ db }, p, c) => I.saveBom(db, c, p)),
+
+  // --- purchases & vouchers ---
+  'purchases:list': R('purchases.manage', ({ db }, p) => B.listPurchases(db, ...rng(p), p?.supplierId)),
+  'purchases:get': R('purchases.manage', ({ db }, p) => B.getPurchase(db, num(p?.id))),
+  'purchases:create': W('purchases.manage', ({ db }, p, c) => B.createPurchase(db, c, p)),
+  'purchases:reverse': W('transactions.reverse', ({ db }, p, c) => B.reversePurchase(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+  'payments:create': W('accounts.post', ({ db }, p, c) => B.paySupplier(db, c, p)),
+  'receipts:create': W('accounts.post', ({ db }, p, c) => B.receiveFromCustomer(db, c, p)),
+  'vouchers:reverse': W('transactions.reverse', ({ db }, p, c) => B.reverseVoucher(db, c, p?.kind === 'RECEIPT' ? 'RECEIPT' : 'PAYMENT', num(p?.id), str(p?.reason, 'A reason is required'))),
+  'vouchers:list': R('accounts.view', ({ db }, p) => ({
+    payments: all(db, "SELECT v.*, s.name party FROM payments v JOIN suppliers s ON s.id=v.supplier_id WHERE (? IS NULL OR v.voucher_date>=?) AND (? IS NULL OR v.voucher_date<=?) ORDER BY v.id DESC", ...[p?.from ?? null, p?.from ?? null, p?.to ?? null, p?.to ?? null]),
+    receipts: all(db, "SELECT v.*, c.name party FROM receipts v JOIN customers c ON c.id=v.customer_id WHERE (? IS NULL OR v.voucher_date>=?) AND (? IS NULL OR v.voucher_date<=?) ORDER BY v.id DESC", ...[p?.from ?? null, p?.from ?? null, p?.to ?? null, p?.to ?? null]) })),
+  'expenses:list': R('expenses.manage', ({ db }, p) => ({ rows: B.listExpenses(db, ...rng(p)), accounts: all(db, "SELECT code, name FROM accounts WHERE type='EXPENSE' AND is_active=1 ORDER BY code") })),
+  'expenses:create': W('expenses.manage', ({ db }, p, c) => B.createExpense(db, c, p)),
+  'expenses:reverse': W('transactions.reverse', ({ db }, p, c) => B.reverseExpense(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+  'expenses:addAccount': W('expenses.manage', ({ db }, p, c) => A.addExpenseAccount(db, c, str(p?.name, 'Name is required'))),
+  'banks:list': R('', ({ db }) => B.listBankAccounts(db)),
+  'banks:save': W('accounts.post', ({ db }, p, c) => B.saveBankAccount(db, c, p)),
+
+  // --- production ---
+  'production:preview': R('production.manage', ({ db }, p) => M.previewProduction(db, num(p?.productId), num(p?.qty))),
+  'production:create': W('production.manage', ({ db }, p, c) => M.createProduction(db, c, p)),
+  'production:list': R('production.manage', ({ db }, p) => M.listProductions(db, ...rng(p))),
+  'production:get': R('production.manage', ({ db }, p) => M.getProduction(db, num(p?.id))),
+  'production:reverse': W('transactions.reverse', ({ db }, p, c) => M.reverseProduction(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+
+  // --- sales ---
+  'sales:list': R('sales.manage', ({ db }, p) => S.listSales(db, ...rng(p), p?.customerId)),
+  'sales:get': R('sales.manage', ({ db }, p) => S.getSale(db, num(p?.id))),
+  'sales:create': W('sales.manage', ({ db }, p, c) => S.createSale(db, c, p)),
+  'sales:reverse': W('transactions.reverse', ({ db }, p, c) => S.reverseSale(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+  'sales:batch': R('sales.manage', ({ db }, p) => S.defaultBatch(db, num(p?.productId))),
+  'returns:list': R('salesReturn.manage', ({ db }) => S.listReturns(db)),
+  'returns:create': W('salesReturn.manage', ({ db }, p, c) => S.createReturn(db, c, p)),
+  'returns:inspect': W('salesReturn.approve', ({ db }, p, c) => S.inspectReturn(db, c, num(p?.id), p?.result === 'DAMAGED' ? 'DAMAGED' : 'SALEABLE')),
+  'returns:approve': W('salesReturn.approve', ({ db }, p, c) => S.approveReturn(db, c, num(p?.id), p?.resolution, p?.refund)),
+  'returns:reject': W('salesReturn.approve', ({ db }, p, c) => S.rejectReturn(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+  'replacements:list': R('replacement.manage', ({ db }) => S.listReplacements(db)),
+  'replacements:create': W('replacement.manage', ({ db }, p, c) => S.createReplacement(db, c, p)),
+  'replacements:approve': W('replacement.approve', ({ db }, p, c) => S.approveReplacement(db, c, num(p?.id))),
+  'replacements:reject': W('replacement.approve', ({ db }, p, c) => S.rejectReplacement(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+  'warranty:list': R('warranty.manage', ({ db }) => S.listClaims(db)),
+  'warranty:create': W('warranty.manage', ({ db }, p, c) => S.createClaim(db, c, p)),
+  'warranty:decide': W('warranty.decide', ({ db }, p, c) => S.decideClaim(db, c, num(p?.id), !!p?.approve, p?.reason)),
+
+  // --- accounting & reports ---
+  'accounts:list': R('accounts.view', ({ db }) => A.listAccounts(db)),
+  'accounts:ledger': R('accounts.view', ({ db }, p) => A.accountLedger(db, str(p?.code), ...rng(p))),
+  'accounts:cashbook': R('accounts.view', ({ db }, p) => A.cashBook(db, ...rng(p))),
+  'accounts:bankbook': R('accounts.view', ({ db }, p) => A.bankBook(db, num(p?.bankId), ...rng(p))),
+  'accounts:daybook': R('accounts.view', ({ db }, p) => A.dayBook(db, d(p).from, d(p).to)),
+  'accounts:journal': R('accounts.view', ({ db }, p) => A.journalDetail(db, num(p?.id))),
+  'accounts:manualJournal': W('accounts.post', ({ db }, p, c) => A.manualJournal(db, c, p)),
+  'accounts:reverseEntry': W('transactions.reverse', ({ db }, p, c) => A.reverseEntry(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
+  'reports:trialBalance': R('reports.view', ({ db }, p) => A.trialBalance(db, p?.asOf ?? today())),
+  'reports:profitLoss': R('reports.view', ({ db }, p) => A.profitAndLoss(db, d(p).from, d(p).to)),
+  'reports:balanceSheet': R('reports.view', ({ db }, p) => A.balanceSheet(db, p?.asOf ?? today())),
+  'reports:sales': R('reports.view', ({ db }, p) => A.salesReport(db, d(p).from, d(p).to, p?.productId, p?.customerId)),
+  'reports:purchases': R('reports.view', ({ db }, p) => A.purchaseReport(db, d(p).from, d(p).to, p?.itemId, p?.supplierId)),
+  'reports:production': R('reports.view', ({ db }, p) => A.productionReport(db, d(p).from, d(p).to, p?.productId)),
+  'reports:inventory': R('reports.view', ({ db }) => A.inventoryValuation(db)),
+  'reports:lowStock': R('reports.view', ({ db }) => A.lowStockReport(db)),
+  'reports:receivables': R('reports.view', ({ db }) => A.receivablesReport(db)),
+  'reports:payables': R('reports.view', ({ db }) => A.payablesReport(db)),
+  'reports:wastage': R('reports.view', ({ db }, p) => A.wastageReport(db, d(p).from, d(p).to)),
+  'reports:defective': R('reports.view', ({ db }) => A.defectiveReport(db)),
+  'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),
+  'backup:status': R('', ({ db }) => K.backupStatus(db)),
+};
+
+export type DispatchResult = { ok: true; data: unknown } | { ok: false; error: string };
+
+/** Single entry point for every IPC call: authentication, permission, validation errors and atomicity are decided here. */
+export function dispatch(env: Env, channel: string, payload: unknown): DispatchResult {
+  const entry = Object.prototype.hasOwnProperty.call(registry, channel) ? registry[channel] : undefined;
+  if (!entry) return { ok: false, error: 'Unknown request' };
+  try {
+    const s = env.session;
+    if (entry.perm !== null) {
+      if (!s) throw new AppError('AUTH', 'Please sign in first');
+      if (entry.perm && !s.permissions.includes(entry.perm)) throw new AppError('FORBIDDEN', 'You do not have permission to do this.');
+    }
+    const ctx: Ctx = s ? { userId: s.userId, username: s.username } : { userId: null, username: 'anonymous' };
+    const data = entry.write ? tx(env.db, () => entry.fn(env, payload, ctx)) : entry.fn(env, payload, ctx);
+    return { ok: true, data };
+  } catch (err) {
+    if (err instanceof z.ZodError) return { ok: false, error: err.issues.map((i) => i.message).join('; ') };
+    return { ok: false, error: friendly(err).message };
+  }
+}

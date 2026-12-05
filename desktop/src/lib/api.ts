@@ -8,6 +8,7 @@ export const inElectron = typeof window !== 'undefined' && !!window.erp;
 export async function call<T>(channel: Channel, payload?: unknown): Promise<T> {
   if (!window.erp) {
     // Browser preview only (design review / screenshots). The packaged app always has window.erp.
+    if (channel === 'auth:status') return { needsSetup: false, session: { userId: 1, username: 'demo', fullName: 'Demo User', role: 'Owner', permissions: ['*'] } } as T;
     if (channel === 'dashboard:summary') return mockDashboard((payload as { range?: 'month' | 'week' } | undefined)?.range) as T;
     if (channel === 'settings:get') return { name: 'Demo', themeJson: localStorage.getItem('theme'), plan: { name: 'Basic Plan', price: 1200000 } } as T;
     if (channel === 'settings:saveTheme') { localStorage.setItem('theme', JSON.stringify(payload)); return payload as T; }
