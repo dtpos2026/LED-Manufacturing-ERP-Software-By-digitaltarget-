@@ -1,0 +1,1 @@
+{ "name": "dt-functions", "version": "0.1.0", "private": true, "description": "DT Super Admin Cloud Functions", "dependencies": { "@dt/contracts": "*" } }

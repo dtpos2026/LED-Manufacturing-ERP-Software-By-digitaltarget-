@@ -1,0 +1,1 @@
+{ "name": "dt-super-admin", "version": "0.1.0", "private": true, "description": "DT Super Admin - Powered by Digital Target", "dependencies": { "@dt/contracts": "*" } }
