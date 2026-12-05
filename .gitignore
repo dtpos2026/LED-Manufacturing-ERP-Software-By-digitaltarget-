@@ -19,3 +19,4 @@ service-account*.json
 license-private.pem
 *.pem
 desktop/e2e-*.png
+admin/_deliver
