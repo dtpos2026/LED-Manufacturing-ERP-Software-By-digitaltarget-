@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3 (tested release)
+- Window/tab title now reads "<Company> ERP powered by Digital Target".
+- Fix: duplicate-key warning in tables that have two action columns.
+- Full test pass: 80 unit tests, 39-step browser flow, real Electron app run (first login admin/123, own login, PIN, theme kept after restart, print engine PDF/PNG, WhatsApp webview).
+
 ## 1.3.2
 - Software: Delete for customers, suppliers, products/materials, users, bank accounts, expense accounts, sales returns, replacements and warranty claims (refused with a clear message when already used in transactions). Invoices, purchases, production, expenses and vouchers already had Delete.
 - Panel: old licences whose key was never stored can now get a NEW key (button "Create new key", or via Show key), so the key is always visible afterwards.

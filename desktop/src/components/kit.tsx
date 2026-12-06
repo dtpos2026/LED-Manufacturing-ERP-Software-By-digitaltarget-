@@ -71,9 +71,9 @@ export interface Col<T> { h: string; k?: keyof T & string; r?: (row: T) => React
 export function Table<T extends object>({ cols, rows, onRow, empty = 'No records yet.', foot, dense }: { cols: Col<T>[]; rows: T[]; onRow?: (r: T) => void; empty?: string; foot?: ReactNode; dense?: boolean }) {
   return (
     <div className="overflow-auto rounded-xl border border-line"><table className="tbl" style={dense ? { fontSize: 13 } : undefined}>
-      <thead><tr>{cols.map((c) => <th key={c.h} className={c.right ? 'r' : ''} style={{ width: c.w }}>{c.h}</th>)}</tr></thead>
+      <thead><tr>{cols.map((c, ci) => <th key={ci} className={c.right ? 'r' : ''} style={{ width: c.w }}>{c.h}</th>)}</tr></thead>
       <tbody>{rows.length === 0 ? <tr><td colSpan={cols.length} className="text-center text-muted py-8">{empty}</td></tr>
-        : rows.map((row, i) => <tr key={i} onClick={onRow ? () => onRow(row) : undefined} className={onRow ? 'cursor-pointer' : ''}>{cols.map((c) => <td key={c.h} className={c.right ? 'r' : ''}>{c.r ? c.r(row) : String((row as Record<string, unknown>)[c.k ?? ''] ?? '')}</td>)}</tr>)}</tbody>
+        : rows.map((row, i) => <tr key={i} onClick={onRow ? () => onRow(row) : undefined} className={onRow ? 'cursor-pointer' : ''}>{cols.map((c, ci) => <td key={ci} className={c.right ? 'r' : ''}>{c.r ? c.r(row) : String((row as Record<string, unknown>)[c.k ?? ''] ?? '')}</td>)}</tr>)}</tbody>
       {foot && <tfoot>{foot}</tfoot>}</table></div>
   );
 }
