@@ -104,4 +104,12 @@ export function registerIpc(db: Db, opts: Opts): void {
     const f = [`USER-GUIDE-${lang}.pdf`, `USER-GUIDE-${lang}.html`].map((n) => path.join(dir, n)).find((x) => fs.existsSync(x)); if (!f) throw new Error('The user guide file was not found.');
     const err = await shell.openPath(f); if (err) throw new Error(err); return true;
   });
+  // --- reset: always takes a safety backup first, then wipes inside one transaction ---
+  native('maint:reset', 'users.manage', async (p) => {
+    if (p?.confirm !== 'RESET') throw new Error('Type RESET to confirm');
+    const dir = path.join(path.dirname(opts.dbPath), 'auto-backups'); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `before-reset-${stamp()}.db`); createBackup(db, ctx(), file);
+    const r = await dispatch(env, 'maint:wipe', p); if (!r.ok) throw new Error(r.error);
+    return { backup: file };
+  });
 }

@@ -97,7 +97,7 @@ const PREFIX: [RegExp, ModuleKey[]][] = [
   [/^warranty:/, ['warranty']], [/^(accounts|vouchers|expenses):/, ['accounts']], [/^banks:save$/, ['accounts']], [/^reports:/, ['reports']], [/^audit:/, ['auditLogs']],
 ];
 export const modulesFor = (channel: string): ModuleKey[] | null => PREFIX.find(([re]) => re.test(channel))?.[1] ?? null;
-const ALWAYS = /^(auth|app|license|backup):|^settings:get$|^dashboard:/;
+const ALWAYS = /^(auth|app|license|backup|closing|demo|maint):|^settings:get$|^dashboard:/;
 
 /** Returns an error message when the licence blocks this channel, else null. Backups and sign-in stay available so customers can always reach their own data. */
 export function gate(info: LicenseInfo, channel: string): string | null {

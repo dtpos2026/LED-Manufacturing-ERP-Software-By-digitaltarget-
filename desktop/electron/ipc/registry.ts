@@ -13,6 +13,8 @@ import * as A from '../services/accounting';
 import * as K from '../services/backup';
 import { dashboardSummary } from '../services/dashboard';
 import * as LIC from '../services/license';
+import * as MT from '../services/maintenance';
+import { loadDemo } from '../services/demo';
 
 export interface Env { db: Db; session: Session | null; setSession(s: Session | null): void; license?: { info(): LIC.LicenseInfo; activate(key: string, ctx: Ctx): Promise<LIC.LicenseInfo>; refresh(): Promise<unknown> } }
 type Fn = (e: Env, p: any, ctx: Ctx) => unknown;
@@ -142,6 +144,13 @@ export const registry: Record<string, Entry> = {
   'reports:payables': R('reports.view', ({ db }) => A.payablesReport(db)),
   'reports:wastage': R('reports.view', ({ db }, p) => A.wastageReport(db, d(p).from, d(p).to)),
   'reports:defective': R('reports.view', ({ db }) => A.defectiveReport(db)),
+  // --- data: demo, reset, closings ---
+  'demo:load': W('users.manage', ({ db }, _p, c) => loadDemo(db, c)),
+  'demo:status': R('', ({ db }) => ({ loaded: !!one(db, "SELECT 1 FROM app_meta WHERE key='demo_loaded'") })),
+  'maint:wipe': W('users.manage', ({ db }, p, c) => { if (p?.confirm !== 'RESET') throw new AppError('CONFIRM', 'Type RESET to confirm'); MT.wipe(db, c, p?.scope); return true; }),
+  'closing:list': R('reports.view', ({ db }, p) => MT.listClosings(db, p?.kind)),
+  'closing:preview': R('reports.view', ({ db }, p) => { const [from, to] = MT.rangeFor(String(p?.kind), String(p?.date)); return { from, to, ...MT.periodFigures(db, from, to) }; }),
+  'closing:close': W('reports.view', ({ db }, p, c) => MT.closePeriod(db, c, String(p?.kind), String(p?.date), p?.note)),
   'audit:clear': W('users.manage', ({ db }, p, c) => { const why = str(p?.reason, 'Give a reason'); const n = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM audit_logs')!.n; run(db, 'DROP TRIGGER trg_audit_no_delete'); run(db, 'DELETE FROM audit_logs'); run(db, "CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'AUDIT_IMMUTABLE'); END"); audit(db, c, 'audit.cleared', undefined, undefined, { removed: n, reason: why }); return n; }),
   'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),
   'backup:status': R('', ({ db }) => K.backupStatus(db)),
