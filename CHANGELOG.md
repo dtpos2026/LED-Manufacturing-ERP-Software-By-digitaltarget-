@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.5
+- Theme branding is exactly as in v1.2 again (VIBRANT V-mark logo, name, tagline, sign-in screen, layout). Switching to My company logo (Settings > Appearance, or per company from the Super Admin Themes page) shows the customer's logo and name in the corner, sign-in and on papers instead.
+
 ## 1.3.4
 - Header search now works (Ctrl+K): finds sections, customers, suppliers, products, materials, sales invoices and purchases (only what your role may see); Enter or click opens it.
 - Vibrant themes keep their original VIBRANT logo and layout everywhere (corner, sign-in, receipts, invoices, ledgers). Switch to My company logo only if you want your own.

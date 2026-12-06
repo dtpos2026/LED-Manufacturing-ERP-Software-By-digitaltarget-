@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Delete, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { BrandMark, GeoMark } from '@/components/art';
+import { GeoMark } from '@/components/art';
 import { call } from '@/lib/api';
 import { forgetPin, pinUser, useAuth, type Session } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
@@ -26,14 +26,15 @@ export default function Login() {
     try { await call('auth:resetWithApproval', { username: rs.username || owners[0], password: rs.password }); forgetPin(); setOk('Your new password is saved. Sign in with it now.'); setF({ ...f, username: rs.username || owners[0], password: '' }); setMode('password'); void refresh(); }
     catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
-  const br = useBrand(); const brand = br.logo ? <img src={br.logo} alt="" className="h-12 max-w-[170px] object-contain" /> : br.vMark ? <BrandMark size={40} color="var(--primary)" /> : <GeoMark size={38} color="var(--primary)" />;
+  const br = useBrand(); const own = br.company;
+  const brand = own ? (br.logo ? <img src={br.logo} alt="" className="h-12 max-w-[170px] object-contain" /> : <GeoMark size={38} color="var(--primary)" />) : theme.logoUrl ? <img src={theme.logoUrl} alt="" className="h-10 object-contain" /> : <GeoMark size={38} />;
   return (
     <div className="h-full grid place-items-center" style={{ background: `linear-gradient(135deg, ${theme.sidebar}, ${theme.primary})` }}>
       <div className="card w-[430px] p-8 pop" style={{ animationDelay: '0s' }}>
         <div className="flex flex-col items-center text-center mb-5">
-          <div className="min-h-16 min-w-16 px-3 py-2 rounded-2xl grid place-items-center mb-3 shadow-lg bg-white border border-line">{brand}</div>
-          <h1 className="text-xl font-extrabold">{(br.company ? br.name : '') || theme.loginTitle || br.name || theme.appName}</h1>
-          <p className="text-xs text-muted mt-0.5">{theme.appName} · Powered by Digital Target</p>
+          <div className={own ? 'min-h-16 min-w-16 px-3 py-2 rounded-2xl grid place-items-center mb-3 shadow-lg bg-white border border-line' : 'h-16 w-16 rounded-2xl grid place-items-center mb-3 shadow-lg'} style={own ? undefined : { background: 'var(--primary)' }}>{brand}</div>
+          <h1 className="text-xl font-extrabold">{(own ? br.name : '') || theme.loginTitle || theme.appName}</h1>
+          {own && <p className="text-xs text-muted mt-0.5">{theme.appName} · Powered by Digital Target</p>}
           <p className="text-sm text-muted mt-2">{needsSetup ? 'Welcome. Create the Owner account to begin.' : mode === 'pin' ? `Welcome back${pu ? ', ' + pu.n : ''}. Enter your PIN.` : mode === 'reset' ? 'Choose a new password' : theme.loginSubtitle || 'Sign in to continue'}</p></div>
 
         {mode === 'pin' && !needsSetup && <div>

@@ -43,7 +43,7 @@ export default function Themes() {
 
   const dirty = saved !== undefined && JSON.stringify(draft) !== JSON.stringify(saved ? saved.config : null);
   const patch = (p: Partial<ThemeConfig>) => setDraft((d) => ({ ...d, presetId: 'custom', ...p }));
-  const pick = (id: keyof typeof THEME_PRESETS) => setDraft({ ...THEME_PRESETS[id], appName: draft.appName, logoUrl: draft.logoUrl, brandName: THEME_PRESETS[id].brandName === 'DIGITAL TARGET' ? draft.brandName : THEME_PRESETS[id].brandName });
+  const pick = (id: keyof typeof THEME_PRESETS) => setDraft({ ...THEME_PRESETS[id], brandSource: draft.brandSource, appName: draft.appName, logoUrl: draft.logoUrl, brandName: THEME_PRESETS[id].brandName === 'DIGITAL TARGET' ? draft.brandName : THEME_PRESETS[id].brandName });
   const company = companies.find((c) => c.id === companyId);
 
   const save = async () => {
@@ -81,6 +81,7 @@ export default function Themes() {
           <Field label="Application name"><input className="input" disabled={!editable} value={draft.appName} onChange={(e) => patch({ appName: e.target.value })} /></Field>
           <Field label="Brand name (wordmark)"><input className="input" disabled={!editable} value={draft.brandName} onChange={(e) => patch({ brandName: e.target.value })} /></Field>
           <Field label="Brand tagline"><input className="input" disabled={!editable} value={draft.brandTagline} onChange={(e) => patch({ brandTagline: e.target.value })} /></Field>
+          <Field label="Logo & name shown in the software and on printed papers"><select className="input" disabled={!editable} value={draft.brandSource} onChange={(e) => patch({ brandSource: e.target.value as 'theme' | 'company' })}><option value="theme">Theme logo (VIBRANT / Digital Target)</option><option value="company">Customer's own company logo and name</option></select></Field>
           <Field label="Header slogan"><input className="input" disabled={!editable} value={draft.headerSlogan} onChange={(e) => patch({ headerSlogan: e.target.value })} /></Field>
           <Field label="Footer branding"><input className="input" disabled={!editable} value={draft.footerText} onChange={(e) => patch({ footerText: e.target.value })} /></Field>
           <Field label="Login screen title"><input className="input" disabled={!editable} value={draft.loginTitle} onChange={(e) => patch({ loginTitle: e.target.value })} /></Field>

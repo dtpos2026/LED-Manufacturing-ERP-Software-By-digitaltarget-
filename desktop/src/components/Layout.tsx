@@ -16,16 +16,29 @@ import { useBrand } from '@/lib/brand';
 import { useLicense } from '@/lib/license';
 import type { ThemeConfig } from '@dt/contracts';
 
-/** Brand lock-up. For names starting with "V" the red V-mark IS the first letter (as in the real VIBRANT logo). */
+/** Brand lock-up. Theme brand (default): exactly as in v1.2 - for names starting with "V" the red V-mark IS the first letter (as in the real VIBRANT logo). "My company": the customer's own logo and name (Settings > Appearance). */
 function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short = false }: { t: ThemeConfig; size?: number; wordmark?: string; stacked?: boolean; short?: boolean }) {
-  const br = useBrand(); const logo = br.logo, name = br.name;
-  const small = name.length > 20 ? 0.62 : name.length > 14 ? 0.78 : 1;
+  const br = useBrand();
+  if (br.company) {
+    const small = br.name.length > 20 ? 0.62 : br.name.length > 14 ? 0.78 : 1;
+    return (
+      <div className={`flex ${stacked ? 'flex-col items-center text-center' : 'items-center'} gap-2.5 min-w-0`}>
+        {br.logo ? <img src={br.logo} alt={br.name} style={{ height: size, maxWidth: size * 2.4 }} className="object-contain rounded-md bg-white/95 p-1" /> : <GeoMark size={size} />}
+        <div className="leading-tight min-w-0">
+          <div className={`${wordmark} font-black tracking-[.01em]`} style={{ fontSize: `calc(1em * ${small})`, whiteSpace: stacked ? 'normal' : 'nowrap', maxWidth: stacked ? 190 : 340, overflow: 'hidden', textOverflow: 'ellipsis' }} title={br.name}>{br.name}</div>
+          <div className="text-[13px] mt-1 opacity-90 whitespace-nowrap overflow-hidden text-ellipsis" style={{ maxWidth: stacked ? 190 : 340 }}>{br.tagline || (short ? 'ERP' : t.appName)}</div></div>
+      </div>);
+  }
+  const vStyle = !t.logoUrl && /^v/i.test(t.brandName);
+  const rest = vStyle ? t.brandName.slice(1) : t.brandName;
   return (
-    <div className={`flex ${stacked ? 'flex-col items-center text-center' : 'items-center'} gap-2.5 min-w-0`}>
-      {logo ? <img src={logo} alt={name} style={{ height: size, maxWidth: size * 2.4 }} className="object-contain rounded-md bg-white/95 p-1" /> : br.vMark ? <BrandMark size={size} /> : <GeoMark size={size} />}
-      <div className="leading-tight min-w-0">
-        <div className={`${wordmark} font-black tracking-[.01em]`} style={{ fontSize: `calc(1em * ${small})`, whiteSpace: stacked ? 'normal' : 'nowrap', maxWidth: stacked ? 190 : 340, overflow: 'hidden', textOverflow: 'ellipsis' }} title={name}>{name}</div>
-        <div className="text-[13px] mt-1 opacity-90 whitespace-nowrap overflow-hidden text-ellipsis" style={{ maxWidth: stacked ? 190 : 340 }}>{br.tagline || (short ? 'ERP' : t.appName)}</div></div>
+    <div className={`flex ${stacked ? 'flex-col items-center text-center' : 'items-center'} gap-2.5`}>
+      {t.logoUrl ? <img src={t.logoUrl} alt={t.brandName} style={{ height: size }} className="object-contain" /> : !vStyle && <GeoMark size={size} />}
+      {!t.logoUrl && <div className="leading-none">
+        <div className="flex items-end">{vStyle && <span className="-mr-[3px] -mb-[3px]"><BrandMark size={size * 0.92} /></span>}
+          <span className={`${wordmark} font-black tracking-[.01em] origin-left`} style={{ transform: 'scaleX(.86)', fontStretch: 'condensed' }}>{rest}</span>
+          <sup className="text-[11px] ml-[-8px] mb-auto">®</sup></div>
+        <div className="text-[13px] mt-1.5 opacity-90 whitespace-nowrap">{short ? t.brandTagline.split('|')[0].trim() : t.brandTagline}</div></div>}
     </div>
   );
 }
@@ -151,7 +164,7 @@ function Simple({ t }: { t: ThemeConfig }) {
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="h-[124px] shrink-0 bg-surface flex items-center justify-between px-11" style={{ borderBottom: '2px solid var(--primary)' }}>
           <div><h1 className="text-[40px] font-extrabold leading-tight tracking-tight">{home ? 'Dashboard' : (m?.label ?? 'Dashboard')}</h1>
-            <p className="text-[22px] text-muted -mt-0.5">{home ? `Welcome to ${br.name || t.appName}` : (br.name ? `${br.name} · ${t.appName}` : t.appName)}</p></div>
+            <p className="text-[22px] text-muted -mt-0.5">{br.company ? (home ? `Welcome to ${br.name}` : `${br.name} · ${t.appName}`) : (home ? `Welcome to ${t.appName}` : t.appName)}</p></div>
           <div className="flex items-center gap-6"><DateBlock /><Divider /><TimeBlock /><Divider /><AdminChip /></div>
         </header>
         <main className="flex-1 overflow-y-auto p-9" key={pathname}><div className="route-fade h-full"><ErrorBoundary><Outlet /></ErrorBoundary></div></main>
