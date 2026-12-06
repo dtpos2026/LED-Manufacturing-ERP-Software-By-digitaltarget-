@@ -21,6 +21,8 @@ export const ThemeConfigSchema = z.object({
   brandName: z.string().min(1).max(40).default('DIGITAL TARGET'),
   brandTagline: z.string().max(60).default('Software & Technologies'),
   headerSlogan: z.string().max(60).default(''),
+  /** Whose logo and name appear in the corner, on the sign-in screen and on printed papers: the theme's own brand, or the customer's company. */
+  brandSource: z.enum(['theme', 'company']).default('theme'),
 });
 export type ThemeConfig = z.infer<typeof ThemeConfigSchema>;
 
@@ -33,7 +35,7 @@ export const ThemeDocSchema = z.object({
 });
 export type ThemeDoc = z.infer<typeof ThemeDocSchema>;
 
-const base = { mode: 'light' as const, footerText: 'Powered by Digital Target', loginTitle: '', loginSubtitle: '', logoUrl: null, dashboardLayout: 'vibrant-light' as const, brandName: 'DIGITAL TARGET', brandTagline: 'Software & Technologies', headerSlogan: '' };
+const base = { mode: 'light' as const, footerText: 'Powered by Digital Target', loginTitle: '', loginSubtitle: '', logoUrl: null, dashboardLayout: 'vibrant-light' as const, brandName: 'DIGITAL TARGET', brandTagline: 'Software & Technologies', headerSlogan: '', brandSource: 'theme' as const };
 
 export const THEME_PRESETS: Record<Exclude<ThemeConfig['presetId'], 'custom'>, ThemeConfig> = {
   'dt-purple':           { ...base, presetId: 'dt-purple', primary: '#3C096C', secondary: '#7B2CBF', background: '#F4F2F8', sidebar: '#240046', text: '#1F1B2D', appName: 'LED Bulb Manufacturing ERP', headerSlogan: 'Live in innovation' },

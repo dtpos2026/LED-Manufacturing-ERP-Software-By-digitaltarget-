@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.4
+- Header search now works (Ctrl+K): finds sections, customers, suppliers, products, materials, sales invoices and purchases (only what your role may see); Enter or click opens it.
+- Vibrant themes keep their original VIBRANT logo and layout everywhere (corner, sign-in, receipts, invoices, ledgers). Switch to My company logo only if you want your own.
+- Fix: company logo upload failed with "Could not read this image" (the security policy blocked the preview). Now reads PNG/JPG/WEBP properly.
+- Settings > Appearance: choose whose logo is used in the corner, sign-in screen and on every printed paper: the THEME logo (Digital Target / Vibrant, the default and automatic when you pick a theme) or MY COMPANY logo (uploaded in Settings > Company).
+
 ## 1.3.3 (tested release)
 - Window/tab title now reads "<Company> ERP powered by Digital Target".
 - Fix: duplicate-key warning in tables that have two action columns.

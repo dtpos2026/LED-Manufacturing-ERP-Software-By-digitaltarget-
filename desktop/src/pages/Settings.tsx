@@ -30,8 +30,11 @@ function Appearance() {
       <div className="space-y-3">
         <div className="text-sm font-semibold">Preset</div>
         <div className="grid grid-cols-2 gap-2">{Object.entries(presets).map(([id, p]) => (
-          <button key={id} onClick={() => setDraft(p)} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${draft.presetId === id ? 'border-primary ring-2 ring-primary/30' : 'border-line'}`}>
+          <button key={id} onClick={() => setDraft({ ...p, brandSource: 'theme' })} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${draft.presetId === id ? 'border-primary ring-2 ring-primary/30' : 'border-line'}`}>
             <span className="h-4 w-4 rounded-full" style={{ background: p.primary }} /><span className="h-4 w-4 rounded-full -ml-3 border border-white" style={{ background: p.secondary }} />{PRESET_LABEL[id]}</button>))}</div>
+        <div className="text-sm font-semibold pt-2">Logo & name shown in the corner, on the sign-in screen and on printed papers</div>
+        <div className="grid gap-2">{([['theme', 'Theme logo (Digital Target / Vibrant)', 'The logo of the chosen theme everywhere: corner, receipts, invoices, ledgers.'], ['company', 'My company logo', 'The logo and name you upload under Settings → Company. Your own branding in the corner and on papers.']] as const).map(([v, l, d]) => (
+          <button key={v} onClick={() => setDraft({ ...draft, brandSource: v })} className={`text-left rounded-lg border px-3 py-2 ${draft.brandSource === v ? 'border-primary ring-2 ring-primary/30' : 'border-line'}`}><div className="text-sm font-semibold">{l}</div><div className="text-xs text-muted">{d}</div></button>))}</div>
         <div className="flex gap-2 pt-2">{(['light', 'dark'] as const).map((m) => <button key={m} onClick={() => setDraft({ ...draft, mode: m })} className={`rounded-lg border px-4 py-1.5 text-sm capitalize ${draft.mode === m ? 'bg-primary text-white border-primary' : 'border-line'}`}>{m}</button>)}
           </div><div className="text-sm font-semibold pt-2">Screen design</div><div className="flex gap-2">{([['vibrant-light', 'Vibrant Light'], ['vibrant-dark', 'Vibrant Dark'], ['simple', 'Simple']] as const).map(([m, l]) => <button key={m} onClick={() => setDraft({ ...draft, dashboardLayout: m })} className={`rounded-lg border px-4 py-1.5 text-sm ${draft.dashboardLayout === m ? 'bg-primary text-white border-primary' : 'border-line'}`}>{l}</button>)}</div>
       </div>

@@ -35,7 +35,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.3.3', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.3.4', developer: 'Digital Target - Software & Technologies' })),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
   'auth:setup': W(null, (e, p) => { const s = auth.setupOwner(e.db, p); e.setSession(s); return s; }),
   'auth:login': W(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),
@@ -175,6 +175,20 @@ export const registry: Record<string, Entry> = {
   'returns:delete': W('salesReturn.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'return', num(p?.id)); return true; }),
   'replacements:delete': W('replacement.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'replacement', num(p?.id)); return true; }),
   'warranty:delete': W('warranty.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'warranty', num(p?.id)); return true; }),
+  'search:all': R('', ({ db, session }, p) => {   // header search: records the signed-in user is allowed to see
+    const q = String(p?.q ?? '').trim().slice(0, 60); if (q.length < 2) return [];
+    const like = `%${q.replace(/[%_\\]/g, (m) => '\\' + m)}%`, has = (k: string) => !!session?.permissions.includes(k), out: { group: string; label: string; sub: string; to: string }[] = [];
+    const add = (group: string, to: string, rows: any[], f: (r: any) => [string, string]) => { for (const r of rows) { const [label, sub] = f(r); out.push({ group, label, sub, to }); } };
+    if (has('parties.manage')) {
+      add('Customers', '/customers', all(db, "SELECT code,name,phone,city FROM customers WHERE name LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' ORDER BY name LIMIT 5", like, like, like), (r) => [r.name, [r.code, r.phone, r.city].filter(Boolean).join(' · ')]);
+      add('Suppliers', '/suppliers', all(db, "SELECT code,name,phone FROM suppliers WHERE name LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' ORDER BY name LIMIT 5", like, like, like), (r) => [r.name, [r.code, r.phone].filter(Boolean).join(' · ')]);
+    }
+    const items = all<any>(db, "SELECT sku,name,item_type FROM items WHERE name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\' ORDER BY name LIMIT 8", like, like);
+    for (const r of items) out.push({ group: r.item_type === 'FINISHED' ? 'Products' : 'Materials', label: r.name, sub: r.sku, to: r.item_type === 'FINISHED' ? '/products' : '/raw-materials' });
+    if (has('sales.manage')) add('Sales invoices', '/sales', all(db, "SELECT s.invoice_no,s.invoice_date,c.name FROM sales_invoices s JOIN customers c ON c.id=s.customer_id WHERE s.invoice_no LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' ORDER BY s.id DESC LIMIT 5", like, like), (r) => [r.invoice_no, `${r.name} · ${r.invoice_date}`]);
+    if (has('purchases.manage')) add('Purchases', '/purchases', all(db, "SELECT p.invoice_no,p.invoice_date,s.name FROM purchase_invoices p JOIN suppliers s ON s.id=p.supplier_id WHERE p.invoice_no LIKE ? ESCAPE '\\' OR s.name LIKE ? ESCAPE '\\' OR COALESCE(p.supplier_invoice_ref,'') LIKE ? ESCAPE '\\' ORDER BY p.id DESC LIMIT 5", like, like, like), (r) => [r.invoice_no, `${r.name} · ${r.invoice_date}`]);
+    return out;
+  }),
   'docs:delete': W('transactions.reverse', ({ db }, p, c) => { MT.deleteDoc(db, c, String(p?.kind), num(p?.id)); return true; }),
   'audit:clear': W('users.manage', ({ db }, p, c) => { const why = str(p?.reason, 'Give a reason'); const n = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM audit_logs')!.n; run(db, 'DROP TRIGGER trg_audit_no_delete'); run(db, 'DELETE FROM audit_logs'); run(db, "CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'AUDIT_IMMUTABLE'); END"); audit(db, c, 'audit.cleared', undefined, undefined, { removed: n, reason: why }); return n; }),
   'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),

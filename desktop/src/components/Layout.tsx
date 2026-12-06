@@ -1,6 +1,7 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search, Bell, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { call } from '@/lib/api';
 import { Star } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
 import { useShowWarranty } from '@/lib/prefs';
@@ -11,19 +12,20 @@ import { AdminChip, DateBlock, Divider, StatusFooter, TimeBlock } from './shell-
 import { usePlan } from '@/lib/plan';
 import { useAuth } from '@/lib/auth';
 import { useCompany } from '@/lib/company';
+import { useBrand } from '@/lib/brand';
 import { useLicense } from '@/lib/license';
 import type { ThemeConfig } from '@dt/contracts';
 
 /** Brand lock-up. For names starting with "V" the red V-mark IS the first letter (as in the real VIBRANT logo). */
 function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short = false }: { t: ThemeConfig; size?: number; wordmark?: string; stacked?: boolean; short?: boolean }) {
-  const co = useCompany(); const logo = co.logo || t.logoUrl || ''; const name = (co.name || t.brandName).trim();
+  const br = useBrand(); const logo = br.logo, name = br.name;
   const small = name.length > 20 ? 0.62 : name.length > 14 ? 0.78 : 1;
   return (
     <div className={`flex ${stacked ? 'flex-col items-center text-center' : 'items-center'} gap-2.5 min-w-0`}>
-      {logo ? <img src={logo} alt={name} style={{ height: size, maxWidth: size * 2.4 }} className="object-contain rounded-md bg-white/95 p-1" /> : <GeoMark size={size} />}
+      {logo ? <img src={logo} alt={name} style={{ height: size, maxWidth: size * 2.4 }} className="object-contain rounded-md bg-white/95 p-1" /> : br.vMark ? <BrandMark size={size} /> : <GeoMark size={size} />}
       <div className="leading-tight min-w-0">
         <div className={`${wordmark} font-black tracking-[.01em]`} style={{ fontSize: `calc(1em * ${small})`, whiteSpace: stacked ? 'normal' : 'nowrap', maxWidth: stacked ? 190 : 340, overflow: 'hidden', textOverflow: 'ellipsis' }} title={name}>{name}</div>
-        <div className="text-[13px] mt-1 opacity-90 whitespace-nowrap overflow-hidden text-ellipsis" style={{ maxWidth: stacked ? 190 : 340 }}>{co.tagline || (short ? 'ERP' : t.appName)}</div></div>
+        <div className="text-[13px] mt-1 opacity-90 whitespace-nowrap overflow-hidden text-ellipsis" style={{ maxWidth: stacked ? 190 : 340 }}>{br.tagline || (short ? 'ERP' : t.appName)}</div></div>
     </div>
   );
 }
@@ -46,9 +48,33 @@ function SideNav({ groups: all, variant }: { groups: NavEntry[][]; variant: 'blo
 }
 
 function SearchBox({ pill }: { pill?: boolean }) {
+  const nav = useNavigate(); const { can } = useAuth(); const { allows } = useLicense();
+  const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [hits, setHits] = useState<{ group: string; label: string; sub: string; to: string }[]>([]); const [cur, setCur] = useState(0);
+  const ref = useRef<HTMLInputElement>(null); const box = useRef<HTMLDivElement>(null);
+  const pages = useMemo(() => { const s = q.trim().toLowerCase(); if (!s) return []; return MODULES.filter((m) => m.label.toLowerCase().includes(s) && can(PERM[m.to]) && allows(m.module)).slice(0, 5).map((m) => ({ group: 'Go to', label: m.label, sub: 'Open this section', to: m.to })); }, [q, can, allows]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ref.current?.focus(); setOpen(true); } };
+    const c = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('keydown', k); window.addEventListener('mousedown', c); return () => { window.removeEventListener('keydown', k); window.removeEventListener('mousedown', c); };
+  }, []);
+  useEffect(() => { const s = q.trim(); if (s.length < 2) { setHits([]); return; } const t = setTimeout(() => { call<typeof hits>('search:all', { q: s }).then((r) => { setHits(r ?? []); setCur(0); }).catch(() => setHits([])); }, 200); return () => clearTimeout(t); }, [q]);
+  const all = [...pages, ...hits];
+  const go = (r: { to: string }) => { setOpen(false); setQ(''); nav(r.to); };
   return (
-    <label className={`flex items-center gap-3 h-12 px-5 w-full max-w-[500px] ${pill ? 'rounded-full bg-white text-gray-500' : 'rounded-lg bg-white/5 border border-white/25 text-white/60'}`}>
-      <Search size={22} className={pill ? 'text-gray-800' : ''} /><input className="bg-transparent outline-none flex-1 text-[15px] placeholder:text-inherit" placeholder="Search anything... (Ctrl + K)" /></label>
+    <div ref={box} className="relative w-full max-w-[500px]">
+      <label className={`flex items-center gap-3 h-12 px-5 w-full ${pill ? 'rounded-full bg-white text-gray-500' : 'rounded-lg bg-white/5 border border-white/25 text-white/60'}`}>
+        <Search size={22} className={pill ? 'text-gray-800' : ''} />
+        <input ref={ref} value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); (e.target as HTMLElement).blur(); } else if (e.key === 'ArrowDown') { e.preventDefault(); setCur((c) => Math.min(all.length - 1, c + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setCur((c) => Math.max(0, c - 1)); } else if (e.key === 'Enter' && all[cur]) go(all[cur]); }}
+          className={`bg-transparent outline-none flex-1 text-[15px] placeholder:text-inherit ${pill ? 'text-gray-900' : 'text-white'}`} placeholder="Search anything... (Ctrl + K)" /></label>
+      {open && q.trim().length >= 2 && (
+        <div className="absolute left-0 right-0 top-14 z-[70] rounded-xl bg-white text-gray-900 shadow-2xl border border-gray-200 max-h-[420px] overflow-auto py-1.5" style={{ minWidth: 340 }}>
+          {all.length === 0 ? <div className="px-4 py-3 text-sm text-gray-500">Nothing found for "{q.trim()}".</div> : all.map((r, i) => (
+            <button key={i} onMouseEnter={() => setCur(i)} onClick={() => go(r)} className={`w-full text-left px-4 py-2 flex items-center gap-3 ${i === cur ? 'bg-gray-100' : ''}`}>
+              <span className="text-[10px] uppercase tracking-wide font-bold text-gray-400 w-24 shrink-0">{r.group}</span>
+              <span className="min-w-0"><span className="block text-sm font-semibold truncate">{r.label}</span><span className="block text-xs text-gray-500 truncate">{r.sub}</span></span></button>))}
+        </div>)}
+    </div>
   );
 }
 
@@ -112,7 +138,7 @@ function VibrantDark({ t }: { t: ThemeConfig }) {
 
 /* ---- Design 3: Simple ---- */
 function Simple({ t }: { t: ThemeConfig }) {
-  const { pathname } = useLocation(); const co = useCompany();
+  const { pathname } = useLocation(); const br = useBrand();
   const m = MODULES.find((x) => x.to === pathname);
   const home = pathname === '/';
   return (
@@ -125,7 +151,7 @@ function Simple({ t }: { t: ThemeConfig }) {
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="h-[124px] shrink-0 bg-surface flex items-center justify-between px-11" style={{ borderBottom: '2px solid var(--primary)' }}>
           <div><h1 className="text-[40px] font-extrabold leading-tight tracking-tight">{home ? 'Dashboard' : (m?.label ?? 'Dashboard')}</h1>
-            <p className="text-[22px] text-muted -mt-0.5">{home ? `Welcome to ${co.name || t.appName}` : (co.name ? `${co.name} · ${t.appName}` : t.appName)}</p></div>
+            <p className="text-[22px] text-muted -mt-0.5">{home ? `Welcome to ${br.name || t.appName}` : (br.name ? `${br.name} · ${t.appName}` : t.appName)}</p></div>
           <div className="flex items-center gap-6"><DateBlock /><Divider /><TimeBlock /><Divider /><AdminChip /></div>
         </header>
         <main className="flex-1 overflow-y-auto p-9" key={pathname}><div className="route-fade h-full"><ErrorBoundary><Outlet /></ErrorBoundary></div></main>

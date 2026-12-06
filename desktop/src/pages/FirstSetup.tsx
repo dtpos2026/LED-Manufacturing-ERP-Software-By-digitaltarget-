@@ -3,12 +3,12 @@ import { UserCog } from 'lucide-react';
 import { call } from '@/lib/api';
 import { useAuth, type Session } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
-import { useCompany } from '@/lib/company';
+import { useBrand } from '@/lib/brand';
 import { Btn, Field, Inp } from '@/components/kit';
 
 /** Shown once, right after the default admin / 123 sign-in: the customer chooses their own username and password (and an optional 4-digit PIN). */
 export default function FirstSetup() {
-  const { session, signIn, signOut } = useAuth(); const { theme } = useTheme(); const co = useCompany();
+  const { session, signIn, signOut } = useAuth(); const { theme } = useTheme(); const br = useBrand();
   const [f, setF] = useState({ fullName: '', username: '', password: '', confirm: '', pin: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setErr('');
@@ -19,7 +19,7 @@ export default function FirstSetup() {
   return (
     <div className="h-full grid place-items-center" style={{ background: `linear-gradient(135deg, ${theme.sidebar}, ${theme.primary})` }}>
       <form onSubmit={submit} className="card w-[470px] p-8 pop" style={{ animationDelay: '0s' }}>
-        <div className="flex items-center gap-3 mb-1"><span className="h-11 w-11 rounded-xl grid place-items-center text-white" style={{ background: 'var(--primary)' }}><UserCog size={24} /></span><div><h1 className="text-xl font-extrabold">Set up your own login</h1><p className="text-xs text-muted">{co.name || theme.appName}</p></div></div>
+        <div className="flex items-center gap-3 mb-1"><span className="h-11 w-11 rounded-xl grid place-items-center text-white" style={{ background: 'var(--primary)' }}><UserCog size={24} /></span><div><h1 className="text-xl font-extrabold">Set up your own login</h1><p className="text-xs text-muted">{br.name || theme.appName}</p></div></div>
         <p className="text-sm text-muted my-4">You signed in with the default account ({session?.username}). Choose your own username and password now. This keeps your business data private.</p>
         <div className="space-y-3">
           <Field label="Your name"><Inp autoFocus value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>

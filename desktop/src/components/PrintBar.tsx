@@ -3,7 +3,7 @@ import { Eye, FileDown, Image as ImageIcon, Printer } from 'lucide-react';
 import { call } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import { useShowWarranty } from '@/lib/prefs';
-import { DEFAULT_PREFS, PAGE_PX, RECEIPT_TEMPLATES, purchaseInvoiceHtml, receiptHtml, saleInvoiceHtml, scrapeTables, tableDocHtml, type Company, type Page, type PrintPrefs } from '@/lib/docs';
+import { DEFAULT_PREFS, PAGE_PX, RECEIPT_TEMPLATES, markDataUrl, purchaseInvoiceHtml, receiptHtml, saleInvoiceHtml, scrapeTables, tableDocHtml, type Company, type Page, type PrintPrefs } from '@/lib/docs';
 import { Btn, Modal, useQuery, useToast } from './kit';
 
 /** What a PrintBar prints. Tables (ledgers, reports, day-book...) are read from the on-screen `.print-area`. */
@@ -11,7 +11,9 @@ export type DocSpec = { kind: 'sale'; data: any } | { kind: 'purchase'; data: an
 
 export function usePrintCtx() {
   const co = useQuery<any>('settings:get'); const pr = useQuery<PrintPrefs>('print:getSettings'); const { theme } = useTheme();
-  const company: Company = { name: co.data?.name, tagline: co.data?.tagline, address: co.data?.address, phone: co.data?.phone, email: co.data?.email, ntn: co.data?.ntn, logo: co.data?.logo };
+  const own = theme.brandSource === 'company' && !!co.data?.logo;   // theme mode: the theme's logo (or its built-in mark) goes on every paper
+  const logo = own ? co.data?.logo : theme.logoUrl && theme.logoUrl.startsWith('data:') ? theme.logoUrl : markDataUrl(/^v/i.test(theme.brandName), theme.primary);
+  const company: Company = { name: co.data?.name, tagline: co.data?.tagline, address: co.data?.address, phone: co.data?.phone, email: co.data?.email, ntn: co.data?.ntn, logo };
   return { company, prefs: { ...DEFAULT_PREFS, ...(pr.data ?? {}) } as PrintPrefs, accent: theme.primary, lang: co.data?.footerLang as string | undefined, ready: !!co.data };
 }
 export interface Built { html: string; page: Page; thermal: boolean }
