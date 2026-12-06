@@ -9,7 +9,7 @@ The tables, security rules (RLS) and the two Edge Functions (`app` for the Windo
 1. **Create your login.** Supabase dashboard > Authentication > Users > *Add user* > email `digitaltarget.digital@gmail.com`, a strong password, tick *Auto Confirm User*.
    This email becomes **Super Admin** automatically. Then Authentication > Sign In / Providers: switch **off** "Allow new users to sign up" (so nobody else can register).
 2. **Licence signing key.** Run `npm run login:supabase` (browser login, once) then `npm run setup:licence`. It makes the key, puts the public key into `desktop\cloud.config.json` and sends the private key to Supabase by itself. Keep `license-private.pem` safe, never share it.
-3. **Panel on the web.** Double-click `2-DEPLOY-PANEL.bat` (Firebase Hosting, free; only the web page lives there, all data is in Supabase). Panel link: https://led-manufacturing-erp-dt.web.app . Or run locally: `cd admin && npm run dev`.
+3. **Panel on the web.** Double-click `2-DEPLOY-PANEL.bat` (Firebase Hosting, free; only the web page lives there, all data is in Supabase). The link is printed at the end ("Hosting URL"). First time: `npm run login:firebase` then `npm run use:firebase` (pick your Firebase project). Or run locally: `cd admin && npm run dev`.
 4. **Windows app.** Double-click `1-BUILD-WINDOWS-APP.bat` -> installer in `desktop\release`.
 
 ## Daily use
