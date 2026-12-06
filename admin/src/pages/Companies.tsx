@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { DEFAULT_THEME, ERP_MODULES } from '@dt/contracts';
+import { Link } from 'react-router-dom';
 import { Archive, ArchiveRestore, Pencil, Plus, Search } from 'lucide-react';
 import { supabase } from '@/supabase';
 import { can, useAuth } from '@/auth';
@@ -56,7 +57,7 @@ export default function Companies() {
       {error ? <Empty text={error} /> : loading ? <Empty text="Loading…" /> : list.length === 0 ? <Empty text={showArchived ? 'No archived companies.' : 'No companies yet. Click “Add Company” to create the first one.'} /> : (
         <table className="w-full text-sm"><thead className="bg-soft text-left"><tr><th className="px-5 py-3">Company</th><th>Owner</th><th>Contact</th><th>City</th><th>Product</th><th>Registered</th><th>Status</th><th className="pr-5 text-right">Actions</th></tr></thead>
           <tbody>{list.map((c) => (<tr key={c.id} className="border-t border-line hover:bg-soft/60">
-            <td className="px-5 py-3"><div className="font-semibold">{c.name}</div><div className="text-xs text-muted font-mono">{c.companyId}</div></td><td>{c.owner || '-'}</td>
+            <td className="px-5 py-3"><Link to={`/companies/${c.id}`} className="font-semibold text-brand-2 hover:underline">{c.name}</Link><div className="text-xs text-muted font-mono">{c.companyId}</div></td><td>{c.owner || '-'}</td>
             <td><div>{c.phone || '-'}</div><div className="text-xs text-muted">{c.email}</div></td><td>{c.city || '-'}</td><td>{c.productName || '-'}</td>
             <td>{tsMs(c.createdAt) ? new Date(tsMs(c.createdAt)).toLocaleDateString('en-GB') : '-'}</td><td><Pill tone={c.archived ? 'grey' : 'green'}>{c.archived ? 'Archived' : 'Active'}</Pill></td>
             <td className="pr-5 text-right whitespace-nowrap">{editable && <><button className="btn btn-ghost !px-2.5 !py-1.5 mr-2" title="Edit" onClick={() => { setErr(''); setForm({ id: c.id, data: { name: c.name, owner: c.owner ?? '', phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '', city: c.city ?? '', country: c.country ?? '', productName: c.productName ?? '' } }); }}><Pencil size={15} /></button>

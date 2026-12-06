@@ -57,3 +57,6 @@ create or replace function public.bootstrap_super_admin() returns trigger langua
 begin if lower(new.email) = 'digitaltarget.digital@gmail.com' then insert into public.admins(uid,email,role,updated_at) values (new.id,new.email,'superAdmin',(extract(epoch from now())*1000)::bigint) on conflict (uid) do nothing; end if; return new; end $$;
 revoke all on function public.bootstrap_super_admin() from public, anon, authenticated;
 create trigger dt_bootstrap_super_admin after insert on auth.users for each row execute function public.bootstrap_super_admin();
+
+alter table public.licenses add column if not exists status_reason text;
+alter table public.licenses add column if not exists key_enc text;

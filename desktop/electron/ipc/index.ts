@@ -20,7 +20,7 @@ export function registerIpc(db: Db, opts: Opts): void {
   const vault: LIC.Vault = { encrypt: (s) => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this computer.'); return safeStorage.encryptString(s).toString('base64'); }, decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) };
   const callApp = async (fn: string, data: unknown): Promise<any> => {
     const r = await fetch(`${cfg.supabaseUrl}/functions/v1/app`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn, data }), signal: AbortSignal.timeout(15_000) });
-    const j = (await r.json().catch(() => ({}))) as { result?: any; error?: { message: string } }; if (!j.result) throw new Error(j.error?.message ?? 'Cannot reach Digital Target right now.'); return j.result;
+    const j = (await r.json().catch(() => ({}))) as { result?: any; error?: { message: string } }; if (!j.result) throw new Error(r.status >= 400 && j.error?.message ? `SERVER:${j.error.message}` : 'Cannot reach Digital Target right now.'); return j.result;
   };
   const post: LIC.Post = callApp;
   const senv: LIC.SyncEnv = { cfg, vault, post, appVersion: app.getVersion(), computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}` };

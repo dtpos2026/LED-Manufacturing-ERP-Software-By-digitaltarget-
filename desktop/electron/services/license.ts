@@ -40,7 +40,7 @@ export function evaluate(db: Db, cfg: CloudConfig, now = Date.now()): LicenseInf
   if (!p || p.deviceId !== id) return { ...base, enforced: true, state: 'unlicensed', message: 'The saved licence is not valid for this computer. Please activate again.', modules: [] };
   const info = { ...base, enforced: true, plan: p.plan, expiresAt: p.expiresAt, validUntil: p.validUntil, modules: p.modules, daysLeft: p.expiresAt == null ? null : Math.ceil((p.expiresAt - now) / DAY), lastVerified: p.issuedAt };
   if (hw && now < hw - DAY) return { ...info, state: 'clock', message: 'The computer date appears to have been set back. Connect to the internet to re-verify the licence.', modules: [] };
-  if (p.status === 'suspended' || p.status === 'revoked') return { ...info, state: p.status, message: `This licence is ${p.status}. Please contact Digital Target support.`, modules: [] };
+  if (p.status === 'suspended' || p.status === 'revoked') return { ...info, state: p.status, message: `This licence is ${p.status}${p.notice ? `: ${p.notice}` : ''}. Please contact Digital Target support.`, modules: [] };
   if (p.status === 'expired' || (p.expiresAt != null && p.expiresAt <= now)) return { ...info, state: 'expired', message: 'Your licence has expired. Please renew to continue.', modules: [] };
   if (now > p.validUntil) return { ...info, state: 'offline-expired', message: 'This computer has been offline too long. Connect to the internet to re-verify the licence.', modules: [] };
   return { ...info, state: 'active', message: p.expiresAt == null ? 'Lifetime licence.' : `Licence valid for ${info.daysLeft} more day${info.daysLeft === 1 ? '' : 's'}.` };
@@ -75,7 +75,7 @@ const req = (db: Db, env: SyncEnv, key: string) => ({ licenseKey: key, deviceId:
 /** First-time activation with a key typed by the customer. */
 export async function activate(db: Db, env: SyncEnv, key: string, ctx: Ctx): Promise<LicenseInfo> {
   if (!key.trim()) throw new AppError('KEY', 'Enter your licence key');
-  let r: VerifyLicenseResponse; try { r = await env.post('verifyLicense', req(db, env, key.trim())); } catch { throw new AppError('OFFLINE', 'Could not reach the licence server. Check your internet connection and try again.'); }
+  let r: VerifyLicenseResponse; try { r = await env.post('verifyLicense', req(db, env, key.trim())); } catch (e) { const m = (e as Error).message ?? ''; throw new AppError('OFFLINE', m.startsWith('SERVER:') ? m.slice(7) : 'Could not reach the licence server. Check your internet connection and try again.'); }
   if (r.code === 'RATE_LIMITED' || r.code === 'INVALID_KEY') { if (r.code === 'INVALID_KEY') setMeta(db, 'license_denied', JSON.stringify({ code: r.code, message: r.message })); throw new AppError(r.code, r.message); }
   applyResponse(db, env, r);
   if (r.code === 'OK') setMeta(db, 'license_key', env.vault.encrypt(key.trim()));

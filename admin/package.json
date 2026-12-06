@@ -1,6 +1,6 @@
 {
   "name": "dt-super-admin",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "DT Super Admin - Powered by Digital Target",
   "scripts": {
@@ -14,6 +14,8 @@
   "dependencies": {
     "@dt/contracts": "*",
     "@supabase/supabase-js": "^2.58.0",
+    "@types/leaflet": "^1.9.23",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

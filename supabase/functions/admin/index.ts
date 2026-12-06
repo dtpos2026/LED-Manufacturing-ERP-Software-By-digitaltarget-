@@ -1,6 +1,7 @@
 // Staff-only actions for the Super Admin panel. The caller's Supabase login token is checked here and the role is read from public.admins.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const db = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -13,6 +14,10 @@ const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const grp = () => Array.from(randomBytes(4), (b) => ALPHA[b % ALPHA.length]).join('');
 const newLicenseKey = () => `LED-${grp()}-${grp()}-${grp()}-${grp()}`;
 
+/** Licence keys are kept encrypted (AES-256-GCM, key derived from the server-only signing secret) so staff can view them again later. */
+const vaultKey = () => { const pem = (Deno.env.get('LICENSE_SIGNING_KEY') ?? '').replace(/\\n/g, '\n').trim(); return pem ? createHash('sha256').update('dt-key-vault:' + pem).digest() : null; };
+const seal = (t: string) => { const k = vaultKey(); if (!k) return null; const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', k, iv), e = Buffer.concat([c.update(t, 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), e]).toString('base64'); };
+const unseal = (s: string) => { const k = vaultKey(); if (!k) throw new FnError(409, 'The licence signing key is not set on the server.'); const b = Buffer.from(s, 'base64'), d = createDecipheriv('aes-256-gcm', k, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); };
 class FnError extends Error { constructor(public status: number, m: string) { super(m); } }
 const bad = (m: string) => new FnError(400, m), notFound = (m: string) => new FnError(404, m), pre = (m: string) => new FnError(409, m);
 interface Actor { uid: string; email: string; role: string }
@@ -34,7 +39,7 @@ const A: Record<string, (a: Actor, r: Record<string, any>) => Promise<unknown>> 
     const days = r.plan === 'lifetime' ? null : r.days != null ? int(r.days, 1, 3650, 'days') : PLAN_DAYS[r.plan];
     if (!(await db.from('companies').select('id').eq('id', companyId).maybeSingle()).data) throw notFound('Company not found');
     const key = newLicenseKey(), now = Date.now();
-    const { data, error } = await db.from('licenses').insert({ company_id: companyId, product_id: productId, plan: r.plan, status: 'active', max_devices: maxDevices, key_hash: sha256(normalizeKey(key)), key_hint: key.slice(-4), expires_at: days == null ? null : now + days * DAY, notes: String(r.notes ?? '').slice(0, 300), created_at: now, updated_at: now, created_by: a.uid }).select('id').single();
+    const { data, error } = await db.from('licenses').insert({ company_id: companyId, product_id: productId, plan: r.plan, status: 'active', max_devices: maxDevices, key_hash: sha256(normalizeKey(key)), key_hint: key.slice(-4), key_enc: seal(key), expires_at: days == null ? null : now + days * DAY, notes: String(r.notes ?? '').slice(0, 300), created_at: now, updated_at: now, created_by: a.uid }).select('id').single();
     if (error) throw error; await log(a, 'license.generate', 'licenses', data.id, companyId, { plan: r.plan, maxDevices });
     return { licenseId: data.id, licenseKey: key };
   },
@@ -45,6 +50,12 @@ const A: Record<string, (a: Actor, r: Record<string, any>) => Promise<unknown>> 
     const from = l.expires_at && l.expires_at > now ? l.expires_at : now, expiresAt = days == null ? null : from + days * DAY;
     await db.from('licenses').update({ plan, expires_at: expiresAt, status: l.status === 'expired' ? 'active' : l.status, updated_at: now }).eq('id', l.id);
     await log(a, 'license.renew', 'licenses', l.id, l.company_id, { plan, expiresAt }); return { expiresAt };
+  },
+  async revealLicenseKey(a, r) {
+    need(a, ['superAdmin', 'admin']); const l = await lic(r.licenseId);
+    if (!l.key_enc) throw pre('This licence was created before key viewing existed, so its key cannot be shown. Generate a new licence for this company.');
+    let key: string; try { key = unseal(l.key_enc); } catch (e) { if (e instanceof FnError) throw e; throw pre('The key cannot be decrypted (the signing key on the server was changed).'); }
+    await log(a, 'license.reveal', 'licenses', l.id, l.company_id, {}); return { licenseKey: key };
   },
   async suspendLicense(a, r) { return setStatus(a, r, 'suspended'); },
   async revokeLicense(a, r) { return setStatus(a, r, 'revoked'); },
@@ -105,7 +116,7 @@ async function setStatus(a: Actor, r: Record<string, any>, to: 'suspended' | 're
   if (to !== 'active' && !reason) throw bad('A reason is required');
   const l = await lic(r.licenseId); if (l.status === 'revoked') throw pre('A revoked licence is permanent. Generate a new one.');
   if (to === 'active' && l.status !== 'suspended') throw pre('Only suspended licences can be reactivated');
-  await db.from('licenses').update({ status: to, updated_at: Date.now() }).eq('id', l.id);
+  await db.from('licenses').update({ status: to, status_reason: to === 'active' ? null : reason, updated_at: Date.now() }).eq('id', l.id);
   await log(a, `license.${to === 'active' ? 'reactivate' : to === 'suspended' ? 'suspend' : 'revoke'}`, 'licenses', l.id, l.company_id, { reason: reason || null }); return { status: to };
 }
 
