@@ -81,4 +81,19 @@ describe('theme saved on this computer stays', () => {
       { code: 'OK', message: '', serverTime: 2, theme: { version: 3, config: { ...mine, appName: 'Server theme' } } } as any);
     expect(JSON.parse((await call(env, 'settings:get')).data.themeJson).appName).toBe('My own theme');
   });
+
+  it('failed sign-ins are written to the audit log, the lock survives a restart, and the PIN switches off after 10 wrong tries', async () => {
+    const db = mk(); auth.ensureDefaultOwner(db); const env = envOf(db);
+    await call(env, 'auth:login', { username: 'admin', password: '123' }); await call(env, 'auth:completeSetup', { fullName: 'Sara', username: 'sara', password: 'secret1', pin: '1234' }); await call(env, 'auth:logout');
+    for (let i = 0; i < 5; i++) await call(env, 'auth:login', { username: 'sara', password: 'wrong' });
+    expect((db.prepare("SELECT COUNT(*) c FROM audit_logs WHERE action='login.failed'").get() as { c: number }).c).toBe(5);
+    const env2 = envOf(db);   // "restart": a brand-new session object on the same database file
+    expect((await call(env2, 'auth:login', { username: 'sara', password: 'secret1' })).error).toMatch(/Too many/);
+    const t = Date.now(); for (let i = 0; i < 5; i++) { try { auth.login(db, 'sara', 'wrong', t + 31_000 * (i + 1) * 40); } catch { /* expected */ } }
+    expect(() => auth.login(db, 'sara', 'secret1', t + 31_000 * 6 * 40)).not.toThrow();   // right password after the wait works and clears the counters
+    for (let i = 0; i < 10; i++) { try { auth.loginPin(db, 'sara', '0000', t + 1e9 * (i + 1)); } catch { /* expected */ } }
+    expect(() => auth.loginPin(db, 'sara', '1234', t + 1e11)).toThrow(/switched off/);
+    auth.login(db, 'sara', 'secret1');
+    expect(auth.loginPin(db, 'sara', '1234').username).toBe('sara');
+  });
 });

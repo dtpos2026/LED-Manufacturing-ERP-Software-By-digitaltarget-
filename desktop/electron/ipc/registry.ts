@@ -35,11 +35,11 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.3.6', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.3.7', developer: 'Digital Target - Software & Technologies' })),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
   'auth:setup': W(null, (e, p) => { const s = auth.setupOwner(e.db, p); e.setSession(s); return s; }),
-  'auth:login': W(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),
-  'auth:loginPin': W(null, (e, p) => { const s = auth.loginPin(e.db, str(p?.username, 'Enter username'), String(p?.pin ?? '')); e.setSession(s); return s; }),
+  'auth:login': R(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),
+  'auth:loginPin': R(null, (e, p) => { const s = auth.loginPin(e.db, str(p?.username, 'Enter username'), String(p?.pin ?? '')); e.setSession(s); return s; }),
   'auth:completeSetup': W(null, (e, p, c) => { if (!e.session) throw new AppError('AUTH', 'Please sign in first'); const s = auth.completeSetup(e.db, c, { fullName: String(p?.fullName ?? ''), username: String(p?.username ?? ''), password: String(p?.password ?? ''), pin: p?.pin ? String(p.pin) : undefined }); e.setSession(s); return s; }),
   'auth:setPin': W('', (e, p, c) => { const on = auth.setPin(e.db, c, str(p?.password, 'Enter your password'), p?.pin ? String(p.pin) : null); e.setSession(auth.sessionFor(e.db, c.userId!)); return on; }),
   'auth:resetWithApproval': W(null, (e, p) => { if (!(e.license?.resetPending() ?? 0)) throw new AppError('NOT_APPROVED', 'No password reset has been approved for this computer. Please contact Digital Target support.'); auth.resetOwnerPassword(e.db, str(p?.username, 'Choose the account'), String(p?.password ?? '')); e.license!.consumeReset(); return true; }),

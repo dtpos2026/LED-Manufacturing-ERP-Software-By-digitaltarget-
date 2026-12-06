@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.7 - Security hardening
+- Sign-in lock now survives closing the software (stored in the database) and grows: 5 wrong tries = 30 s, then 1 min, 2 min ... up to 15 min. After 10 wrong PINs in a row the PIN is switched off until the user signs in with the password.
+- Failed sign-ins are now really saved in the Audit Log (they were being rolled back before).
+- Print, PDF, PNG, printer list, show-in-folder and WhatsApp need a signed-in user. Show-in-folder only opens saved PDF/PNG files. Old unused print channels removed.
+- Printed papers are rendered in a locked-down window (no scripts, no network, no navigation).
+- Window hardening: stricter content policy, camera/microphone/location refused, developer tools off in the installed version, only one copy of the software can run, WhatsApp window limited to what it needs.
+- Server: licence check is now limited per network address as well as per computer, new support conversations are limited, oversized/non-POST requests refused. Panel website sends CSP, HSTS and Permissions-Policy headers. Database helper function no longer callable by anonymous visitors.
+
 ## 1.3.6
 - Every theme (purple, blue, green, dark, red, orange) now carries the VIBRANT branding exactly as in v1.2 - logo, name, tagline, layout - recoloured to the theme. The V logo is automatically lightened on dark headers so it never disappears. Already-saved themes pick this up too. My company logo option still replaces it everywhere.
 

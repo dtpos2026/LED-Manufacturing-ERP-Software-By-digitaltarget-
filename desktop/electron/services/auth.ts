@@ -29,16 +29,23 @@ export function sessionFor(db: Db, userId: number): Session {
   return { userId: u.id, username: u.username, fullName: u.full_name, role: u.role, mustChange: !!u.must_change, hasPin: !!u.has_pin, permissions: all<{ key: string }>(db, 'SELECT p.key FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=?', u.role_id).map((p) => p.key) };
 }
 
-const fails = new Map<string, { n: number; until: number }>();
+/** Failed-login counters live in the database, so closing and re-opening the software does NOT reset them.
+ *  5 wrong tries lock that user for 30 s, then the wait doubles each time (1 min, 2 min ... up to 15 min). */
+type Fail = { n: number; until: number };
+const getFail = (db: Db, key: string): Fail | undefined => { try { const v = one<{ value: string }>(db, 'SELECT value FROM app_meta WHERE key=?', 'lock:' + key)?.value; return v ? (JSON.parse(v) as Fail) : undefined; } catch { return undefined; } };
+const setFail = (db: Db, key: string, f: Fail) => run(db, 'INSERT INTO app_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'lock:' + key, JSON.stringify(f));
+const clearFail = (db: Db, key: string) => run(db, 'DELETE FROM app_meta WHERE key=?', 'lock:' + key);
+const nextFail = (f: Fail | undefined, now: number): Fail => { const n = (f?.n ?? 0) + 1; return { n, until: n >= 5 ? now + Math.min(15 * 60_000, 30_000 * 2 ** (n - 5)) : 0 }; };
+const PIN_MAX = 10;   // after 10 wrong PIN tries in a row the PIN is switched off until the user signs in with the password
 export function login(db: Db, username: string, password: string, now = Date.now()): Session {
-  const key = username.trim().toLowerCase(), f = fails.get(key);
+  const key = username.trim().toLowerCase().slice(0, 64), f = getFail(db, key);
   if (f && f.until > now) throw new AppError('LOCKED', `Too many attempts. Try again in ${Math.ceil((f.until - now) / 1000)} seconds.`);
   const u = one<any>(db, 'SELECT * FROM users WHERE username=?', username.trim());
   if (!u || !u.is_active || !verifyPassword(password, u.password_hash)) {
-    const n = (f?.n ?? 0) + 1; fails.set(key, { n, until: n >= 5 ? now + 30_000 : 0 });
+    setFail(db, key, nextFail(f, now));
     audit(db, { userId: null, username: username.trim() }, 'login.failed'); throw new AppError('BAD_LOGIN', 'Incorrect username or password');
   }
-  fails.delete(key); run(db, "UPDATE users SET last_login_at=datetime('now') WHERE id=?", u.id);
+  clearFail(db, key); clearFail(db, 'pin:' + key); run(db, "UPDATE users SET last_login_at=datetime('now') WHERE id=?", u.id);
   audit(db, { userId: u.id, username: u.username }, 'login'); return sessionFor(db, u.id);
 }
 
@@ -102,20 +109,20 @@ export function setPin(db: Db, ctx: Ctx, password: string, pin: string | null): 
   if (pin !== null && !PinRe.test(pin)) throw new AppError('PIN', 'The PIN must be exactly 4 digits');
   run(db, 'UPDATE users SET pin_hash=? WHERE id=?', pin === null ? null : hashPassword(pin), u.id); audit(db, ctx, pin === null ? 'user.pinRemoved' : 'user.pinSet', 'users', u.id); return pin !== null;
 }
-const pinFails = new Map<string, { n: number; until: number }>();
 export function loginPin(db: Db, username: string, pin: string, now = Date.now()): Session {
-  const key = 'pin:' + username.trim().toLowerCase(), f = pinFails.get(key);
+  const key = 'pin:' + username.trim().toLowerCase().slice(0, 64), f = getFail(db, key);
   if (f && f.until > now) throw new AppError('LOCKED', `Too many attempts. Try again in ${Math.ceil((f.until - now) / 1000)} seconds.`);
+  if ((f?.n ?? 0) >= PIN_MAX) throw new AppError('PIN_OFF', 'PIN sign-in is switched off after too many wrong tries. Please sign in with your password.');
   const u = one<any>(db, 'SELECT * FROM users WHERE username=?', username.trim());
   if (!u || !u.is_active || u.must_change || !u.pin_hash || !PinRe.test(pin) || !verifyPassword(pin, u.pin_hash)) {
-    const n = (f?.n ?? 0) + 1; pinFails.set(key, { n, until: n >= 5 ? now + 30_000 : 0 }); audit(db, { userId: null, username: username.trim() }, 'login.pinFailed'); throw new AppError('BAD_PIN', 'Incorrect PIN');
+    setFail(db, key, nextFail(f, now)); audit(db, { userId: null, username: username.trim() }, 'login.pinFailed'); throw new AppError('BAD_PIN', 'Incorrect PIN');
   }
-  pinFails.delete(key); run(db, "UPDATE users SET last_login_at=datetime('now') WHERE id=?", u.id); audit(db, { userId: u.id, username: u.username }, 'login.pin'); return sessionFor(db, u.id);
+  clearFail(db, key); run(db, "UPDATE users SET last_login_at=datetime('now') WHERE id=?", u.id); audit(db, { userId: u.id, username: u.username }, 'login.pin'); return sessionFor(db, u.id);
 }
 /** Used after Digital Target approved a reset for this computer: sets a new password for an Owner account. */
 export function resetOwnerPassword(db: Db, username: string, newPassword: string): void {
   const u = one<any>(db, 'SELECT * FROM users WHERE username=? AND role_id=1 AND is_active=1', username.trim()); if (!u) throw new AppError('NO_USER', 'No Owner account with this username.');
   run(db, 'UPDATE users SET password_hash=?, pin_hash=NULL, must_change=0 WHERE id=?', hashPassword(Pw6.parse(newPassword)), u.id);
-  fails.delete(u.username.toLowerCase()); pinFails.delete('pin:' + u.username.toLowerCase()); audit(db, { userId: u.id, username: u.username }, 'user.passwordResetApproved', 'users', u.id);
+  clearFail(db, u.username.toLowerCase()); clearFail(db, 'pin:' + u.username.toLowerCase()); audit(db, { userId: u.id, username: u.username }, 'user.passwordResetApproved', 'users', u.id);
 }
 export const ownerNames = (db: Db) => all<{ username: string }>(db, 'SELECT username FROM users WHERE role_id=1 AND is_active=1 ORDER BY id').map((r) => r.username);

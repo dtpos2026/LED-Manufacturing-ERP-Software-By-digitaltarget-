@@ -30,7 +30,7 @@ export function registerIpc(db: Db, opts: Opts): void {
   AUTH.ensureDefaultOwner(db);
   const env: Env = { db, get session() { return session; }, setSession: (s) => { session = s; }, license } as Env;
   if (LIC.enforced(cfg)) { void license.refresh(); setInterval(() => void license.refresh(), Math.max(1, cfg.syncMinutes) * 60_000).unref(); }
-  const need = (perm: string): string | null => (!session ? 'Please sign in first' : session.permissions.includes(perm) ? null : 'You do not have permission to do this.');
+  const need = (perm: string): string | null => (!session ? 'Please sign in first' : !perm || session.permissions.includes(perm) ? null : 'You do not have permission to do this.');
   const ctx = () => ({ userId: session!.userId, username: session!.username });
   const win = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
 
@@ -38,7 +38,7 @@ export function registerIpc(db: Db, opts: Opts): void {
 
   // --- native-only channels (dialogs, file system, printing, restart) ---
   const native = (ch: string, perm: string | null, fn: (p: any) => Promise<unknown>) => ipcMain.handle(ch, async (_e, p): Promise<DispatchResult> => {
-    try { const denied = perm ? need(perm) : null; if (denied) return { ok: false, error: denied }; return { ok: true, data: await fn(p) }; }
+    try { const denied = perm === null ? null : need(perm); if (denied) return { ok: false, error: denied }; return { ok: true, data: await fn(p) }; }
     catch (e) { return { ok: false, error: friendly(e).message }; }
   });
   const stamp = () => new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
@@ -61,30 +61,17 @@ export function registerIpc(db: Db, opts: Opts): void {
     fs.copyFileSync(file, opts.dbPath);
     app.relaunch(); app.exit(0); return { restarted: true };
   });
-  native('print:pdf', null, async (p) => {
-    const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1);   // print at true size, not the screen-fit zoom
-    try { const r = await dialog.showSaveDialog(w, { title: 'Save PDF', defaultPath: `${String(p?.name ?? 'document').replace(/[^\w.-]+/g, '_')}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-    if (r.canceled || !r.filePath) return { canceled: true };
-    fs.writeFileSync(r.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })); return { file: r.filePath }; } finally { w.webContents.setZoomFactor(zoom); }
-  });
-  native('print:preview', null, async (p) => {
-    const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1);
-    try { const file = path.join(app.getPath('temp'), `${String(p?.name ?? 'preview').replace(/[^\w.-]+/g, '_')}-preview.pdf`); fs.writeFileSync(file, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true }));
-      const err = await shell.openPath(file); if (err) throw new Error('Could not open the preview: ' + err); return true; } finally { w.webContents.setZoomFactor(zoom); }
-  });
-  native('print:print', null, async (p) => { const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1); await new Promise<void>((done) => w.webContents.print({ silent: !!p?.silent, printBackground: true, ...(p?.receipt ? { pageSize: { width: 80_000, height: 297_000 }, margins: { marginType: 'none' as const } } : {}) }, () => done())); w.webContents.setZoomFactor(zoom); return true; });
-
   // --- documents: preview/print/PDF/PNG all render the same self-contained HTML (see src/lib/docs.ts) ---
   const docIn = (p: any): PR.DocIn => { const page = ['A4', 'A4L', '80', '58'].includes(p?.page) ? p.page : 'A4'; const html = String(p?.html ?? ''); if (html.length < 20 || html.length > 8_000_000) throw new Error('Nothing to print'); return { html, page, bw: !!p?.bw, name: String(p?.name ?? 'document') }; };
-  native('printers:list', null, () => PR.listPrinters(win()));
-  native('doc:print', null, async (p) => { const r = await PR.printDoc(docIn(p), { printer: p?.printer ? String(p.printer) : undefined, silent: !!p?.silent, copies: Number(p?.copies) || 1 }); if (!r.ok && r.reason !== 'cancelled') throw new Error(r.reason === 'failed' ? 'The printer did not accept the job. Check that it is on, connected and set correctly in Settings → Printing.' : `Printing failed: ${r.reason}`); return { printed: r.ok }; });
-  native('doc:pdf', null, (p) => PR.savePdf(win(), docIn(p)));
-  native('doc:png', null, (p) => PR.savePng(win(), docIn(p)));
-  native('doc:reveal', null, async (p) => { if (typeof p?.file === 'string') PR.reveal(p.file); return true; });
+  native('printers:list', '', () => PR.listPrinters(win()));
+  native('doc:print', '', async (p) => { const r = await PR.printDoc(docIn(p), { printer: p?.printer ? String(p.printer) : undefined, silent: !!p?.silent, copies: Number(p?.copies) || 1 }); if (!r.ok && r.reason !== 'cancelled') throw new Error(r.reason === 'failed' ? 'The printer did not accept the job. Check that it is on, connected and set correctly in Settings → Printing.' : `Printing failed: ${r.reason}`); return { printed: r.ok }; });
+  native('doc:pdf', '', (p) => PR.savePdf(win(), docIn(p)));
+  native('doc:png', '', (p) => PR.savePng(win(), docIn(p)));
+  native('doc:reveal', '', async (p) => { if (typeof p?.file === 'string') PR.reveal(p.file); return true; });
   // --- WhatsApp: opens the official WhatsApp Web in its own window. The user scans the QR code once with their phone; the session is kept on this computer. ---
   let waWin: BrowserWindow | null = null;
-  native('whatsapp:open', null, async (p) => {
-    const phone = String(p?.phone ?? '').replace(/\D/g, ''), text = String(p?.text ?? '').slice(0, 1500);
+  native('whatsapp:open', '', async (p) => {
+    const phone = String(p?.phone ?? '').replace(/\D/g, '').slice(0, 15), text = String(p?.text ?? '').slice(0, 1500);
     const url = phone ? `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(text)}` : 'https://web.whatsapp.com/';
     if (!waWin || waWin.isDestroyed()) {
       waWin = new BrowserWindow({ width: 1100, height: 760, title: 'WhatsApp - LED Bulb ERP', autoHideMenuBar: true, webPreferences: { partition: 'persist:whatsapp', contextIsolation: true, nodeIntegration: false, sandbox: true } });

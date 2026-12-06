@@ -14,7 +14,12 @@ const clean = (s: string) => String(s || 'document').replace(/[^\w.-]+/g, '_').s
 /** Renders the document in a hidden window so print / PDF / PNG all use exactly the same HTML as the on-screen preview. */
 async function render(d: DocIn): Promise<{ win: BrowserWindow; height: number }> {
   const w = new BrowserWindow({ show: false, width: PAGE_PX[d.page], height: 40, useContentSize: true, minHeight: 0, backgroundColor: '#FFFFFF', webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, offscreen: false } });
-  const url = 'data:text/html;charset=utf-8;base64,' + Buffer.from(d.html, 'utf8').toString('base64');
+  // Printed papers never need scripts, network or navigation: lock the page down so a crafted name/remark can never run code.
+  const lock = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">`;
+  const html = /<head[^>]*>/i.test(d.html) ? d.html.replace(/<head[^>]*>/i, (m) => m + lock) : lock + d.html;
+  w.webContents.on('will-navigate', (e) => e.preventDefault());
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const url = 'data:text/html;charset=utf-8;base64,' + Buffer.from(html, 'utf8').toString('base64');
   try { await w.loadURL(url); } catch { await new Promise((r) => setTimeout(r, 200)); await w.loadURL(url); }   // one retry: a window created right after another was destroyed can fail its first load
   await w.webContents.executeJavaScript('document.fonts ? document.fonts.ready.then(()=>0) : 0').catch(() => 0);
   await new Promise((r) => setTimeout(r, 120));   // let images decode
@@ -63,7 +68,8 @@ export const savePdf = (parent: BrowserWindow | undefined, d: DocIn) => save(par
 export const savePng = (parent: BrowserWindow | undefined, d: DocIn) => save(parent, 'png', d.name ?? 'document', () => toPng(d));
 /** For the self-test: renders to bytes without a dialog. */
 export const _pdf = toPdf, _png = toPng;
-export const reveal = (file: string) => shell.showItemInFolder(file);
+/** Only shows a saved PDF/PNG in its folder - never an arbitrary path. */
+export const reveal = (file: string) => { if (path.isAbsolute(file) && /\.(pdf|png)$/i.test(file) && fs.existsSync(file)) shell.showItemInFolder(file); };
 
 export async function listPrinters(win: BrowserWindow) {
   const ps = await win.webContents.getPrintersAsync();

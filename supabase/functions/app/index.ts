@@ -24,17 +24,17 @@ function sign(payload: object) {
   catch (e) { console.error('signing failed', e); throw new Bad('SERVER SETUP: the licence signing key in Supabase is not valid. Run npm run setup:licence again.'); }
 }
 
-async function verifyLicense(r: Record<string, unknown>) {
+async function verifyLicense(r: Record<string, unknown>, ip = 'unknown') {
   const now = Date.now();
   const reply = (code: string, message: string, extra: Record<string, unknown> = {}) => ({ code, message, serverTime: now, ...extra });
   const licenseKey = str(r.licenseKey, 10, 100, 'licenceKey'), deviceId = str(r.deviceId, 8, 100, 'deviceId'), productId = str(r.productId, 1, 60, 'productId');
   const computerName = String(r.computerName ?? '').slice(0, 120), windowsVersion = String(r.windowsVersion ?? '').slice(0, 80), appVersion = String(r.appVersion ?? '').slice(0, 40);
-  const who = sha256(deviceId);
-  const { count: fails } = await db.from('license_attempts').select('id', { count: 'exact', head: true }).eq('who', who).gt('at', now - FAIL_WINDOW);
+  const who = sha256(deviceId), whoIp = 'ip:' + sha256(ip); // limit per computer AND per network address, so changing the device id does not bypass it
+  const { count: fails } = await db.from('license_attempts').select('id', { count: 'exact', head: true }).in('who', [who, whoIp]).gt('at', now - FAIL_WINDOW);
   if ((fails ?? 0) >= MAX_FAILS) return reply('RATE_LIMITED', 'Too many attempts. Please try again in a few minutes.');
   const { data: l } = await db.from('licenses').select('*').eq('key_hash', sha256(normalizeKey(licenseKey))).maybeSingle();
   if (!l || l.product_id !== productId) {
-    await db.from('license_attempts').insert({ who, at: now });
+    await db.from('license_attempts').insert([{ who, at: now }, { who: whoIp, at: now }]);
     await db.from('license_attempts').delete().lt('at', now - DAY);
     return reply('INVALID_KEY', 'This licence key is not valid.');
   }
@@ -62,11 +62,19 @@ async function verifyLicense(r: Record<string, unknown>) {
 }
 
 // ---- support chat (the ticket id is a random 32-hex secret kept on the customer's computer) ----
-async function supportSend(r: Record<string, unknown>) {
+async function supportSend(r: Record<string, unknown>, ip = 'unknown') {
   const ticketId = hex32(r.ticketId, 'ticket'), deviceId = hex32(r.deviceId, 'device'), text = str(typeof r.text === 'string' ? r.text.trim() : r.text, 1, 2000, 'message'), now = Date.now();
   const company = String(r.company ?? '').slice(0, 120) || 'Unnamed company', computer = String(r.computerName ?? '').slice(0, 80);
   const { data: t } = await db.from('support_tickets').select('id,device_id').eq('id', ticketId).maybeSingle();
   if (t && t.device_id !== deviceId) throw new Bad('Invalid ticket');
+  if (!t) {
+    const since = now - 60 * 60_000;
+    const { count: nt } = await db.from('support_tickets').select('id', { count: 'exact', head: true }).eq('device_id', deviceId).gt('created_at', since);
+    if ((nt ?? 0) >= 5) throw new Bad('Too many new conversations. Please wait a while.');
+    const { count: ni } = await db.from('license_attempts').select('id', { count: 'exact', head: true }).eq('who', 'tk:' + sha256(ip)).gt('at', since);
+    if ((ni ?? 0) >= 20) throw new Bad('Too many new conversations. Please wait a while.');
+    await db.from('license_attempts').insert({ who: 'tk:' + sha256(ip), at: now });
+  }
   if (!t) await db.from('support_tickets').insert({ id: ticketId, source: 'app', device_id: deviceId, company_name: company, computer_name: computer, subject: text.slice(0, 80), status: 'open', created_at: now, last_message_at: now, unread_staff: true });
   else {
     const { count } = await db.from('support_messages').select('id', { count: 'exact', head: true }).eq('ticket_id', ticketId).eq('sender', 'app').gt('created_at', now - 10 * 60_000);
@@ -95,14 +103,18 @@ async function report(r: Record<string, unknown>) {
   return { ok: true };
 }
 
-const FNS: Record<string, (r: Record<string, unknown>) => Promise<unknown>> = { verifyLicense, 'support.send': supportSend, 'support.thread': supportThread, 'device.report': report };
+const FNS: Record<string, (r: Record<string, unknown>, ip?: string) => Promise<unknown>> = { verifyLicense, 'support.send': supportSend, 'support.thread': supportThread, 'device.report': report };
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
   try {
-    const body = await req.json(); const fn = FNS[String(body?.fn)];
+    if (req.method !== 'POST') return json({ error: { message: 'Unknown request' } }, 405);
+    const raw = await req.text();
+    if (raw.length > 20_000) return json({ error: { message: 'Request too large' } }, 413);
+    const body = JSON.parse(raw); const fn = FNS[String(body?.fn)];
     if (!fn) return json({ error: { message: 'Unknown request' } }, 404);
-    return json({ result: await fn(body.data ?? {}) });
+    const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown';
+    return json({ result: await fn(body.data ?? {}, ip) });
   } catch (e) {
     if (e instanceof Bad) return json({ error: { message: e.message } }, 400);
     console.error(e); return json({ error: { message: 'Server error. Please try again.' } }, 500);
