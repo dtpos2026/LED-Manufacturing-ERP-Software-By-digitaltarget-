@@ -120,3 +120,31 @@ export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
   for (const t of trig) db.exec(t.sql);
   audit(db, ctx, `${kind}.delete`, k.table, id, { number: doc.invoice_no ?? doc.order_no ?? doc.expense_no ?? doc.voucher_no ?? id, total: doc.total ?? doc.amount ?? null });
 }
+
+/** Permanent delete of master records and unapproved paperwork. Anything that already has transactions is refused with a plain message (mark it inactive instead). */
+const MASTER: Record<string, { table: string; label: string; check?: (db: Db, ctx: Ctx, row: any) => void; before?: (db: Db, row: any) => void }> = {
+  customer: { table: 'customers', label: 'customer' },
+  supplier: { table: 'suppliers', label: 'supplier' },
+  bank: { table: 'bank_accounts', label: 'bank account' },
+  item: { table: 'items', label: 'item', before: (db, row) => {
+    if (one(db, 'SELECT 1 FROM production_orders WHERE product_item_id=?', row.id)) return;
+    db.exec(`DELETE FROM bom_headers WHERE product_item_id=${Number(row.id)}`); db.exec(`DELETE FROM products WHERE item_id=${Number(row.id)}`); } },
+  bom: { table: 'bom_headers', label: 'bill of materials' },
+  expenseAccount: { table: 'accounts', label: 'expense account', check: (_db, _c, row) => { if (row.is_system || row.type !== 'EXPENSE') throw new AppError('LINKED', 'System accounts cannot be deleted.'); } },
+  user: { table: 'users', label: 'user', check: (db, ctx, row) => {
+    if (row.id === ctx.userId) throw new AppError('LINKED', 'You cannot delete the account you are signed in with.');
+    if (one(db, "SELECT 1 FROM roles WHERE id=? AND name='Owner'", row.role_id) && n(db, "SELECT COUNT(*) v FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name='Owner' AND u.is_active=1") <= 1) throw new AppError('LINKED', 'This is the only Owner. Create another Owner first.'); } },
+  return: { table: 'sales_returns', label: 'sales return', check: (_db, _c, r) => { if (r.approval_status === 'APPROVED') throw new AppError('LINKED', 'An approved return has posted stock and accounts. Delete or reverse its invoice instead.'); }, before: (db, r) => { db.exec(`DELETE FROM sales_return_items WHERE return_id=${Number(r.id)}`); } },
+  replacement: { table: 'replacement_records', label: 'replacement', check: (_db, _c, r) => { if (r.approval_status === 'APPROVED') throw new AppError('LINKED', 'An approved replacement has posted stock and accounts and cannot be deleted.'); } },
+  warranty: { table: 'warranty_claims', label: 'warranty claim', check: (_db, _c, r) => { if (r.replacement_id) throw new AppError('LINKED', 'This claim has a replacement linked to it.'); } },
+};
+export function deleteMaster(db: Db, ctx: Ctx, kind: string, id: number): void {
+  const k = MASTER[kind]; if (!k) throw new AppError('INPUT', 'Unknown record type');
+  const row = one<any>(db, `SELECT * FROM ${k.table} WHERE id=?`, id); if (!row) throw new AppError('NOT_FOUND', 'Record not found');
+  k.check?.(db, ctx, row);
+  db.exec('SAVEPOINT del_master');
+  try { k.before?.(db, row); db.exec(`DELETE FROM ${k.table} WHERE id=${Number(id)}`); db.exec('RELEASE del_master'); }
+  catch (e) { db.exec('ROLLBACK TO del_master'); db.exec('RELEASE del_master');
+    throw new AppError('LINKED', `This ${k.label} is already used in transactions, so it cannot be deleted. Mark it inactive instead (edit it and untick Active).`); }
+  audit(db, ctx, `${kind}.delete`, k.table, id, { name: row.name ?? row.username ?? row.sku ?? row.return_no ?? row.replacement_no ?? row.claim_no ?? id });
+}

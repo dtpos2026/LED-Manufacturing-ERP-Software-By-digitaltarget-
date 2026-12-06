@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, Chip, ReasonDialog, useQuery, useAct, rs, qty, iso, statusChip } from '@/components/kit';
+import { DeleteRecord, Btn, Field, Inp, Sel, Modal, Table, Toolbar, Chip, ReasonDialog, useQuery, useAct, rs, qty, iso, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -20,7 +20,8 @@ export default function Returns() {
       { h: 'Credit (PKR)', right: true, r: (r) => rs(r.credit_amount) }, { h: 'Status', r: (r) => <>{statusChip(r.approval_status)}{r.resolution && <div className="text-xs text-muted">{r.resolution.replace(/_/g, ' ').toLowerCase()}</div>}</> },
       { h: '', r: (r) => r.approval_status !== 'PENDING' ? '' : <div className="flex gap-1 justify-end">
         {can('salesReturn.approve') && r.inspection_status === 'AWAITING_INSPECTION' && <><Btn sm onClick={async () => { await act('returns:inspect', { id: r.id, result: 'SALEABLE' }, 'Marked saleable'); list.reload(); }}>Saleable</Btn><Btn sm onClick={async () => { await act('returns:inspect', { id: r.id, result: 'DAMAGED' }, 'Marked damaged'); list.reload(); }}>Damaged</Btn></>}
-        {can('salesReturn.approve') && r.inspection_status !== 'AWAITING_INSPECTION' && <Btn sm kind="primary" onClick={() => setApprove(r)}>Approve</Btn>}{can('salesReturn.approve') && <Btn sm onClick={() => setReject(r)}>Reject</Btn>}</div> }]} />
+        {can('salesReturn.approve') && r.inspection_status !== 'AWAITING_INSPECTION' && <Btn sm kind="primary" onClick={() => setApprove(r)}>Approve</Btn>}{can('salesReturn.approve') && <Btn sm onClick={() => setReject(r)}>Reject</Btn>}</div> },
+      { h: '', r: (r) => r.approval_status !== 'APPROVED' && can('salesReturn.manage') ? <DeleteRecord sm channel="returns:delete" id={r.id} what="return" onDone={() => list.reload()} /> : '' }]} />
     {form && <ReturnForm onClose={() => setForm(false)} onSaved={() => { setForm(false); list.reload(); }} />}
     {approve && <ApproveForm r={approve} onClose={() => setApprove(null)} onDone={() => { setApprove(null); list.reload(); }} />}
     {reject && <ReasonDialog title={`Reject ${reject.return_no}`} confirm="Reject" danger onClose={() => setReject(null)} onSubmit={async (reason) => { await act('returns:reject', { id: reject.id, reason }, 'Return rejected'); setReject(null); list.reload(); }} />}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Database, FolderOpen, RotateCcw, ShieldCheck, Trash2, MapPin } from 'lucide-react';
-import { Btn, Field, Inp, Sel, Modal, ReasonDialog, Table, SearchInput, DateRange, Chip, useQuery, useAct, useDebounced, useToast, iso, statusChip } from '@/components/kit';
+import { DeleteRecord, Btn, Field, Inp, Sel, Modal, ReasonDialog, Table, SearchInput, DateRange, Chip, useQuery, useAct, useDebounced, useToast, iso, statusChip } from '@/components/kit';
 import { call } from '@/lib/api';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
@@ -47,7 +47,7 @@ export function UsersTab() {
 }
 function UserForm({ init, roles, onClose, onSaved }: { init: any; roles: any[]; onClose: () => void; onSaved: () => void }) {
   const { act, busy } = useAct(); const [f, setF] = useState({ username: init.username ?? '', fullName: init.full_name ?? '', roleId: init.role_id ?? roles[roles.length - 1]?.id, password: '', active: init.is_active !== 0 });
-  return <Modal title={init.id ? `Edit ${init.username}` : 'New user'} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !f.fullName.trim() || (!init.id && (!f.username.trim() || f.password.length < 8))} onClick={async () => { const r = await act('users:save', { id: init.id, username: f.username, fullName: f.fullName, roleId: Number(f.roleId), password: f.password || undefined, isActive: f.active }, 'User saved'); if (r !== undefined) onSaved(); }}>Save</Btn></>}>
+  return <Modal title={init.id ? `Edit ${init.username}` : 'New user'} onClose={onClose} footer={<>{init.id && <DeleteRecord channel="users:delete" id={init.id} what="user" onDone={onSaved} />}<div className="flex-1" /><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !f.fullName.trim() || (!init.id && (!f.username.trim() || f.password.length < 8))} onClick={async () => { const r = await act('users:save', { id: init.id, username: f.username, fullName: f.fullName, roleId: Number(f.roleId), password: f.password || undefined, isActive: f.active }, 'User saved'); if (r !== undefined) onSaved(); }}>Save</Btn></>}>
     <div className="grid grid-cols-2 gap-4"><Field label="Username"><Inp disabled={!!init.id} value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></Field><Field label="Full name"><Inp value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
       <Field label="Role"><Sel value={f.roleId} onChange={(e) => setF({ ...f, roleId: Number(e.target.value) })}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Sel></Field>
       <Field label={init.id ? 'New password (leave blank to keep)' : 'Password'} hint="At least 8 characters."><Inp type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>

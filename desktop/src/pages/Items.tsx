@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { PrintBar } from '@/components/PrintBar';
+import { useAuth } from '@/lib/auth';
 import { Plus, ListTree, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, SearchInput, Chip, Stat, useQuery, useAct, useDebounced, rs, qty, toPaisa, iso, statusChip } from '@/components/kit';
+import { DeleteRecord, Btn, Field, Inp, Sel, Modal, Table, Toolbar, SearchInput, Chip, Stat, useQuery, useAct, useDebounced, rs, qty, toPaisa, iso, statusChip } from '@/components/kit';
 
 interface Item { id: number; sku: string; name: string; item_type: 'RAW' | 'MISC' | 'FINISHED'; unit: string; min_stock: number; is_active: number; qty: number; value: number; defective_qty: number; wattage?: number; warranty_months?: number; default_sale_price?: number }
 
@@ -31,7 +32,7 @@ export default function Items({ mode }: { mode: 'materials' | 'products' }) {
 }
 
 function ItemForm({ init, onClose, onSaved }: { init: Partial<Item>; onClose: () => void; onSaved: () => void }) {
-  const { act, busy } = useAct(); const fin = init.item_type === 'FINISHED';
+  const { act, busy } = useAct(); const { can } = useAuth(); const fin = init.item_type === 'FINISHED';
   const [f, setF] = useState({ name: init.name ?? '', type: init.item_type ?? 'RAW', unit: init.unit ?? 'pcs', min: String(init.min_stock ?? 0), watt: String(init.wattage ?? ''), warranty: String(init.warranty_months ?? 12), price: init.default_sale_price ? String(init.default_sale_price / 100) : '', oq: '', oc: '', date: iso(), active: init.is_active !== 0 });
   const save = async () => {
     const r = await act('items:save', { id: init.id, name: f.name, itemType: f.type, unit: f.unit, minStock: Number(f.min || 0), isActive: f.active,
@@ -39,7 +40,7 @@ function ItemForm({ init, onClose, onSaved }: { init: Partial<Item>; onClose: ()
       product: fin ? { wattage: f.watt ? Number(f.watt) : null, warrantyMonths: Number(f.warranty || 0), defaultSalePrice: toPaisa(f.price) } : undefined }, 'Saved');
     if (r !== undefined) onSaved();
   };
-  return <Modal title={`${init.id ? 'Edit' : 'New'} ${fin ? 'product' : 'material'}`} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !f.name.trim()} onClick={save}>Save</Btn></>}>
+  return <Modal title={`${init.id ? 'Edit' : 'New'} ${fin ? 'product' : 'material'}`} onClose={onClose} footer={<>{init.id && can(fin ? 'products.manage' : 'rawMaterials.manage') && <DeleteRecord channel="items:delete" id={init.id} what={fin ? 'product' : 'material'} onDone={onSaved} />}<div className="flex-1" /><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !f.name.trim()} onClick={save}>Save</Btn></>}>
     <div className="grid grid-cols-2 gap-4">
       <Field label="Name" className="col-span-2"><Inp autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       {!fin && <Field label="Type"><Sel disabled={!!init.id} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as 'RAW' })}><option value="RAW">Raw material</option><option value="MISC">Miscellaneous (packing, wire…)</option></Sel></Field>}

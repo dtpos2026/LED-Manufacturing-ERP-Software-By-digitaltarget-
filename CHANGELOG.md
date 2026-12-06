@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+- Software: Delete for customers, suppliers, products/materials, users, bank accounts, expense accounts, sales returns, replacements and warranty claims (refused with a clear message when already used in transactions). Invoices, purchases, production, expenses and vouchers already had Delete.
+- Panel: old licences whose key was never stored can now get a NEW key (button "Create new key", or via Show key), so the key is always visible afterwards.
+
 ## 1.3.1
 - Panel: permanent Delete for licences, computers (devices) and companies (list and profile pages, with confirmation). Deleting a company erases its licences, computers, invoices and payments, so you can start fresh.
 

@@ -22,6 +22,7 @@ export default function LicenseProfile() {
   const attach = async () => { setMsg(''); try { await callFn('attachLicenseKey', { licenseId: id, licenseKey: typed }); setTyped(''); await load(); setMsg('Key saved. It will always be shown here now.'); } catch (e) { setMsg((e as Error).message); } };
   const act1 = async (fn: string, data: Record<string, unknown>) => { setMsg(''); try { await callFn(fn, { licenseId: id, ...data }); setMsg('Done.'); } catch (e) { setMsg((e as Error).message); } };
   const nav = useNavigate();
+  const regen = async () => { if (!confirm('Create a NEW key for this licence?\n\nThe old key was never stored so it cannot be shown. The licence (company, plan, expiry, computers) stays the same; only the key changes, and the old key will no longer activate new computers. Computers already running keep working.')) return; setMsg(''); try { const r = await callFn<{ licenseKey: string }>('regenerateLicenseKey', { licenseId: id }); setKey(r.licenseKey); setNeedKey(false); setMsg('New key created. It is shown here now and always will be.'); } catch (e) { setMsg((e as Error).message); } };
   const del = async () => { if (!confirm('DELETE this licence permanently?\n\nIts computers are erased too and the software stops working. This cannot be undone.')) return; try { await callFn('deleteLicense', { licenseId: id }); nav('/licenses'); } catch (e) { setMsg((e as Error).message); } };
   const ask = (t: string) => prompt(t)?.trim() || null;
 
@@ -48,6 +49,7 @@ export default function LicenseProfile() {
         <div className="flex gap-2 mt-3"><input className="input font-mono" placeholder="LED-XXXX-XXXX-XXXX-XXXX" value={typed} onChange={(e) => setTyped(e.target.value)} /><button className="btn btn-primary" disabled={typed.trim().length < 10} onClick={() => void attach()}>Save key</button></div></div>}
       {admin && <div className="flex gap-2 mt-5 flex-wrap">
         <button className="btn btn-ghost !text-red-600" onClick={() => void del()}>Delete licence</button>
+        {needKey && <button className="btn btn-primary" onClick={() => void regen()}>Create new key</button>}
         {l.status !== 'revoked' && <button className="btn btn-ghost" onClick={() => void act1('renewLicense', {})}>Renew</button>}
         {l.status === 'active' && <button className="btn btn-ghost" onClick={() => { const r = ask('Reason for suspending? (the customer sees it, e.g. Payment pending)'); if (r) void act1('suspendLicense', { reason: r }); }}>Suspend</button>}
         {l.status === 'suspended' && <button className="btn btn-ghost" onClick={() => void act1('reactivateLicense', {})}>Reactivate</button>}

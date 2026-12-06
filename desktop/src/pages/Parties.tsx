@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PrintBar } from '@/components/PrintBar';
 import { Plus, BookOpen } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Modal, Table, Toolbar, SearchInput, Stat, useQuery, useAct, useDebounced, rs, toPaisa, iso, DateRange, monthStart, statusChip } from '@/components/kit';
+import { DeleteRecord, Btn, Field, Inp, Modal, Table, Toolbar, SearchInput, Stat, useQuery, useAct, useDebounced, rs, toPaisa, iso, DateRange, monthStart, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -37,7 +37,7 @@ function PartyForm({ kind, init, onClose, onSaved }: { kind: Kind; init: Partial
     const r = await act(`${sup ? 'suppliers' : 'customers'}:save`, { id: init.id, name: f.name, phone: f.phone || null, address: f.address || null, city: f.city || null, openingBalance: init.id ? 0 : toPaisa(f.opening), openingDate: f.date, isActive: f.active }, 'Saved');
     if (r !== undefined) onSaved();
   };
-  return <Modal title={`${init.id ? 'Edit' : 'New'} ${sup ? 'supplier' : 'customer'}`} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !f.name.trim() || !can('parties.manage')} onClick={save}>Save</Btn></>}>
+  return <Modal title={`${init.id ? 'Edit' : 'New'} ${sup ? 'supplier' : 'customer'}`} onClose={onClose} footer={<>{init.id && can('parties.manage') && <DeleteRecord channel={`${sup ? 'suppliers' : 'customers'}:delete`} id={init.id} what={sup ? 'supplier' : 'customer'} onDone={onSaved} />}<div className="flex-1" /><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !f.name.trim() || !can('parties.manage')} onClick={save}>Save</Btn></>}>
     <div className="grid grid-cols-2 gap-4">
       <Field label="Name" className="col-span-2"><Inp autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       <Field label="Phone"><Inp value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>

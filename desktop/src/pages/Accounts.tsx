@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { DeleteRecord, Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
 import { PrintBar } from '@/components/PrintBar';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
@@ -15,10 +15,10 @@ export default function Accounts() {
 }
 
 function Coa() {
-  const q = useQuery<{ code: string; name: string; type: string; balance: number }[]>('accounts:list'); const banks = useQuery<{ id: number; name: string; account_no?: string; balance: number }[]>('banks:list'); const { can } = useAuth(); const [add, setAdd] = useState(false);
+  const q = useQuery<{ id: number; is_system: number; code: string; name: string; type: string; balance: number }[]>('accounts:list'); const banks = useQuery<{ id: number; name: string; account_no?: string; balance: number }[]>('banks:list'); const { can } = useAuth(); const [add, setAdd] = useState(false);
   return <><Toolbar><div className="flex-1" />{can('accounts.post') && <Btn onClick={() => setAdd(true)}><Plus size={16} />Add bank account</Btn>}</Toolbar>
-    <Table dense rows={q.data ?? []} cols={[{ h: 'Code', k: 'code', w: 80 }, { h: 'Account', r: (r) => <b>{r.name}</b> }, { h: 'Type', r: (r) => r.type.toLowerCase() }, { h: 'Balance (PKR)', right: true, r: (r) => rs(r.balance) }]} />
-    {!!banks.data?.length && <div className="mt-4"><div className="font-bold mb-2">Bank accounts</div><Table dense rows={banks.data} cols={[{ h: 'Name', k: 'name' }, { h: 'Account no.', r: (r) => r.account_no ?? '' }, { h: 'Balance (PKR)', right: true, r: (r) => rs(r.balance) }]} /></div>}
+    <Table dense rows={q.data ?? []} cols={[{ h: 'Code', k: 'code', w: 80 }, { h: 'Account', r: (r) => <b>{r.name}</b> }, { h: 'Type', r: (r) => r.type.toLowerCase() }, { h: 'Balance (PKR)', right: true, r: (r) => rs(r.balance) }, { h: '', r: (r: any) => r.type === 'EXPENSE' && !r.is_system && can('expenses.manage') ? <DeleteRecord sm channel="expenses:deleteAccount" id={r.id} what="expense account" onDone={() => q.reload()} /> : '' }]} />
+    {!!banks.data?.length && <div className="mt-4"><div className="font-bold mb-2">Bank accounts</div><Table dense rows={banks.data} cols={[{ h: 'Name', k: 'name' }, { h: 'Account no.', r: (r) => r.account_no ?? '' }, { h: 'Balance (PKR)', right: true, r: (r) => rs(r.balance) }, { h: '', r: (r) => can('accounts.post') ? <DeleteRecord sm channel="banks:delete" id={r.id} what="bank account" onDone={() => { q.reload(); banks.reload(); }} /> : '' }]} /></div>}
     {add && <BankForm onClose={() => setAdd(false)} onSaved={() => { setAdd(false); q.reload(); banks.reload(); }} />}</>;
 }
 function BankForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {

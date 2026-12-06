@@ -64,6 +64,13 @@ const A: Record<string, (a: Actor, r: Record<string, any>) => Promise<unknown>> 
     const enc = seal(normalizeKey(key)); if (!enc) throw pre('The licence signing key is not set on the server.');
     await db.from('licenses').update({ key_enc: enc, updated_at: Date.now() }).eq('id', l.id); await log(a, 'license.attachKey', 'licenses', l.id, l.company_id, {}); return { ok: true };
   },
+  /** For old licences whose key was never stored: a one-way hash cannot be turned back into the key, so issue a NEW key for the same licence (same company, plan, expiry, computers). The old key stops working for new activations. */
+  async regenerateLicenseKey(a, r) {
+    need(a, ['superAdmin', 'admin']); const l = await lic(r.licenseId); if (l.status === 'revoked') throw pre('A revoked licence cannot get a new key. Generate a new licence.');
+    const key = newLicenseKey(); const enc = seal(key); if (!enc) throw pre('The licence signing key is not set on the server.');
+    await db.from('licenses').update({ key_hash: sha256(normalizeKey(key)), key_hint: key.slice(-4), key_enc: enc, updated_at: Date.now() }).eq('id', l.id);
+    await log(a, 'license.newKey', 'licenses', l.id, l.company_id, {}); return { licenseKey: key };
+  },
   async suspendLicense(a, r) { return setStatus(a, r, 'suspended'); },
   async revokeLicense(a, r) { return setStatus(a, r, 'revoked'); },
   async reactivateLicense(a, r) { return setStatus(a, r, 'active'); },

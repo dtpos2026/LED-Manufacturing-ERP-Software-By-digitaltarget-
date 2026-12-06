@@ -104,4 +104,11 @@ export function DeleteBtn({ kind, id, onDone, sm, className }: { kind: string; i
     {ask && <Modal title="Delete permanently?" onClose={() => setAsk(false)} footer={<><Btn onClick={() => setAsk(false)}>Cancel</Btn><Btn kind="danger" disabled={busy} onClick={async () => { const r = await act('docs:delete', { kind, id }, 'Deleted'); setAsk(false); if (r !== undefined) onDone(); }}>Yes, delete</Btn></>}>
       <p className="text-sm">This removes the record completely. Its stock and accounts entries are undone and removed too, and it cannot be brought back. A line is kept in the audit log.</p></Modal>}</>;
 }
+/** Permanently deletes a master record (customer, item, user ...) or unapproved paperwork. Records already used in transactions are refused with a clear message. */
+export function DeleteRecord({ channel, id, what, onDone, sm, className }: { channel: string; id: number; what: string; onDone: () => void; sm?: boolean; className?: string }) {
+  const { act, busy } = useAct(); const [ask, setAsk] = useState(false);
+  return <><Btn kind="danger" sm={sm} className={className} onClick={() => setAsk(true)}><Trash2 size={sm ? 13 : 16} />Delete</Btn>
+    {ask && <Modal title={`Delete ${what}?`} onClose={() => setAsk(false)} footer={<><Btn onClick={() => setAsk(false)}>Cancel</Btn><Btn kind="danger" disabled={busy} onClick={async () => { const r = await act(channel as any, { id }, 'Deleted'); setAsk(false); if (r !== undefined) onDone(); }}>Yes, delete</Btn></>}>
+      <p className="text-sm">This removes the {what} for good and it cannot be brought back. If it is already used in transactions it cannot be deleted - mark it inactive instead.</p></Modal>}</>;
+}
 export const useMemoRows = <T,>(rows: T[] | undefined, f: (r: T) => boolean) => useMemo(() => (rows ?? []).filter(f), [rows, f]);

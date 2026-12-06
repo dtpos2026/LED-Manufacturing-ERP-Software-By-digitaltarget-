@@ -4,6 +4,7 @@ import { openDb, migrate, tx } from '../electron/db/database';
 import { SYSTEM, one } from '../electron/services/core';
 import { loadDemo } from '../electron/services/demo';
 import * as MT from '../electron/services/maintenance';
+import * as I from '../electron/services/items';
 import { trialBalance } from '../electron/services/accounting';
 
 const mk = () => { const db = openDb(':memory:'); migrate(db, path.join(__dirname, '../electron/db/migrations')); return db; };
@@ -73,5 +74,23 @@ describe('direct delete', () => {
   it('is blocked while linked documents exist', () => {
     const db = demo(); db.prepare("INSERT INTO sales_returns(return_no,original_invoice_id,customer_id,return_date,reason) SELECT 'SR-X', id, customer_id, '2026-01-01','t' FROM sales_invoices LIMIT 1").run();
     expect(() => tx(db, () => MT.deleteDoc(db, SYSTEM, 'sale', 1))).toThrow(/linked/);
+  });
+});
+
+describe('delete master records', () => {
+  it('deletes unused customers/items/users, refuses used ones, and keeps books balanced', () => {
+    const db = demo(); const del = (k: string, id: number) => tx(db, () => MT.deleteMaster(db, SYSTEM, k, id));
+    const used = one<{ id: number }>(db, 'SELECT customer_id id FROM sales_invoices LIMIT 1')!.id;
+    expect(() => del('customer', used)).toThrow(/already used/);
+    const unused = one<{ id: number }>(db, 'SELECT id FROM customers WHERE id NOT IN (SELECT customer_id FROM sales_invoices) AND id NOT IN (SELECT customer_id FROM receipts) LIMIT 1');
+    if (unused) { del('customer', unused.id); expect(one(db, 'SELECT 1 FROM customers WHERE id=?', unused.id)).toBeUndefined(); }
+    const usedItem = one<{ id: number }>(db, 'SELECT item_id id FROM stock_transactions LIMIT 1')!.id;
+    expect(() => del('item', usedItem)).toThrow(/already used/);
+    expect(one(db, 'SELECT 1 FROM items WHERE id=?', usedItem)).toBeDefined();   // refused delete leaves everything intact
+    expect(() => del('nothing', 1)).toThrow(/Unknown/); expect(() => del('customer', 99999)).toThrow(/not found/i);
+    const pid = tx(db, () => I.saveItem(db, SYSTEM, { name: 'Test Bulb', itemType: 'FINISHED', unit: 'pcs', product: { warrantyMonths: 6, defaultSalePrice: 100 } }));
+    del('item', pid); expect(one(db, 'SELECT 1 FROM items WHERE id=?', pid)).toBeUndefined(); expect(one(db, 'SELECT 1 FROM products WHERE item_id=?', pid)).toBeUndefined();
+    const mid = tx(db, () => I.saveItem(db, SYSTEM, { name: 'Test Wire', itemType: 'RAW', unit: 'm' })); del('item', mid);
+    expect(trialBalance(db).balanced).toBe(true);
   });
 });

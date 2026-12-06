@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, Chip, ReasonDialog, useQuery, useAct, qty, iso, statusChip } from '@/components/kit';
+import { DeleteRecord, Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, Chip, ReasonDialog, useQuery, useAct, qty, iso, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -20,11 +20,13 @@ export default function Warranty() {
       { h: 'Claim', r: (r) => <b>{r.claim_no}</b> }, { h: 'Date', r: (r) => longDate(r.claim_date) }, { h: 'Customer', k: 'customer_name' }, { h: 'Product', k: 'product_name' }, { h: 'Batch', r: (r) => r.batch_no ?? '' }, { h: 'Qty', right: true, r: (r) => qty(r.qty) },
       { h: 'Printed expiry', r: (r) => <span className={r.claim_date > r.printed_expiry_date ? 'text-red-600 font-semibold' : ''}>{longDate(r.printed_expiry_date)}</span> }, { h: 'Exclusion', r: (r) => (r.exclusion === 'NONE' ? <Chip tone="green">None</Chip> : <Chip tone="red">{EXCL[r.exclusion]}</Chip>) },
       { h: 'Status', r: (r) => <>{statusChip(r.status)}{r.decision_reason && <div className="text-xs text-muted max-w-48">{r.decision_reason}</div>}</> },
-      { h: '', r: (r) => r.status === 'PENDING' && can('warranty.decide') ? <div className="flex gap-1 justify-end"><Btn sm kind="primary" onClick={() => void decide(r.id)}>Approve</Btn><Btn sm onClick={() => setRej({ kind: 'claim', id: r.id })}>Reject</Btn></div> : '' }]} />
+      { h: '', r: (r) => r.status === 'PENDING' && can('warranty.decide') ? <div className="flex gap-1 justify-end"><Btn sm kind="primary" onClick={() => void decide(r.id)}>Approve</Btn><Btn sm onClick={() => setRej({ kind: 'claim', id: r.id })}>Reject</Btn></div> : '' },
+      { h: '', r: (r) => !r.replacement_id && can('warranty.manage') ? <DeleteRecord sm channel="warranty:delete" id={r.id} what="claim" onDone={() => claims.reload()} /> : '' }]} />
       : <Table<any> rows={repl.data ?? []} empty="No replacements." cols={[
         { h: 'No.', r: (r) => <b>{r.replacement_no}</b> }, { h: 'Date', r: (r) => longDate(r.replacement_date) }, { h: 'Customer', k: 'customer_name' }, { h: 'Product', k: 'product_name' }, { h: 'Qty', right: true, r: (r) => qty(r.qty_replaced) }, { h: 'Defective received', right: true, r: (r) => qty(r.defective_received_qty) },
         { h: 'Reason', k: 'reason' }, { h: 'Status', r: (r) => statusChip(r.approval_status) },
-        { h: '', r: (r) => r.approval_status === 'PENDING' && can('replacement.approve') ? <div className="flex gap-1 justify-end"><Btn sm kind="primary" onClick={async () => { await act('replacements:approve', { id: r.id }, 'Replacement approved'); repl.reload(); }}>Approve</Btn><Btn sm onClick={() => setRej({ kind: 'repl', id: r.id })}>Reject</Btn></div> : '' }]} />}
+        { h: '', r: (r) => r.approval_status === 'PENDING' && can('replacement.approve') ? <div className="flex gap-1 justify-end"><Btn sm kind="primary" onClick={async () => { await act('replacements:approve', { id: r.id }, 'Replacement approved'); repl.reload(); }}>Approve</Btn><Btn sm onClick={() => setRej({ kind: 'repl', id: r.id })}>Reject</Btn></div> : '' },
+        { h: '', r: (r) => r.approval_status !== 'APPROVED' && can('replacement.manage') ? <DeleteRecord sm channel="replacements:delete" id={r.id} what="replacement" onDone={() => repl.reload()} /> : '' }]} />}
     {form === 'claim' && <ClaimForm onClose={() => setForm(null)} onSaved={() => { setForm(null); claims.reload(); }} />}
     {form === 'repl' && <ReplForm onClose={() => setForm(null)} onSaved={() => { setForm(null); repl.reload(); }} />}
     {rej && <ReasonDialog danger title="Reject" confirm="Reject" onClose={() => setRej(null)} onSubmit={async (reason) => { await act(rej.kind === 'claim' ? 'warranty:decide' : 'replacements:reject', rej.kind === 'claim' ? { id: rej.id, approve: false, reason } : { id: rej.id, reason }, 'Rejected'); setRej(null); claims.reload(); repl.reload(); }} />}

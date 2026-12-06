@@ -35,7 +35,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.3.1', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.3.2', developer: 'Digital Target - Software & Technologies' })),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
   'auth:setup': W(null, (e, p) => { const s = auth.setupOwner(e.db, p); e.setSession(s); return s; }),
   'auth:login': W(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),
@@ -165,6 +165,16 @@ export const registry: Record<string, Entry> = {
   'closing:list': R('reports.view', ({ db }, p) => MT.listClosings(db, p?.kind)),
   'closing:preview': R('reports.view', ({ db }, p) => { const [from, to] = MT.rangeFor(String(p?.kind), String(p?.date)); return { from, to, ...MT.periodFigures(db, from, to) }; }),
   'closing:close': W('reports.view', ({ db }, p, c) => MT.closePeriod(db, c, String(p?.kind), String(p?.date), p?.note)),
+  'customers:delete': W('parties.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'customer', num(p?.id)); return true; }),
+  'suppliers:delete': W('parties.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'supplier', num(p?.id)); return true; }),
+  'items:delete': W('rawMaterials.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'item', num(p?.id)); return true; }),
+  'bom:delete': W('products.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'bom', num(p?.id)); return true; }),
+  'banks:delete': W('accounts.post', ({ db }, p, c) => { MT.deleteMaster(db, c, 'bank', num(p?.id)); return true; }),
+  'expenses:deleteAccount': W('expenses.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'expenseAccount', num(p?.id)); return true; }),
+  'users:delete': W('users.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'user', num(p?.id)); return true; }),
+  'returns:delete': W('salesReturn.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'return', num(p?.id)); return true; }),
+  'replacements:delete': W('replacement.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'replacement', num(p?.id)); return true; }),
+  'warranty:delete': W('warranty.manage', ({ db }, p, c) => { MT.deleteMaster(db, c, 'warranty', num(p?.id)); return true; }),
   'docs:delete': W('transactions.reverse', ({ db }, p, c) => { MT.deleteDoc(db, c, String(p?.kind), num(p?.id)); return true; }),
   'audit:clear': W('users.manage', ({ db }, p, c) => { const why = str(p?.reason, 'Give a reason'); const n = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM audit_logs')!.n; run(db, 'DROP TRIGGER trg_audit_no_delete'); run(db, 'DELETE FROM audit_logs'); run(db, "CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'AUDIT_IMMUTABLE'); END"); audit(db, c, 'audit.cleared', undefined, undefined, { removed: n, reason: why }); return n; }),
   'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),
