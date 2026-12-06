@@ -1,12 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, Building2, KeyRound, Monitor, Palette, Puzzle, CreditCard, Headphones, History, Users, Settings, Moon, Sun, CalendarDays, Clock, ChevronDown, LogOut, UserRound } from 'lucide-react';
+import { LayoutDashboard, Building2, KeyRound, Monitor, Palette, Puzzle, CreditCard, Headphones, History, Users, Settings, Moon, Sun, CalendarDays, Clock, ChevronDown, LogOut, UserRound, MapPin } from 'lucide-react';
 import { useAuth } from '@/auth';
 
 export const GeoMark = ({ size = 56 }: { size?: number }) => (<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden><path fill="#fff" d="M6 6h26v26zM32 6h26v26zM6 32h26v26zM32 32h26v26z" /></svg>);
 
 const NAV = [
-  ['/', 'Dashboard', LayoutDashboard], ['/companies', 'Companies', Building2], ['/licenses', 'Licenses', KeyRound], ['/devices', 'Devices', Monitor],
+  ['/', 'Dashboard', LayoutDashboard], ['/companies', 'Companies', Building2], ['/licenses', 'Licenses', KeyRound], ['/devices', 'Devices', Monitor], ['/locations', 'Locations', MapPin],
   ['/themes', 'Themes & Branding', Palette], ['/modules', 'Modules', Puzzle], ['/billing', 'Billing', CreditCard], ['/support', 'Support', Headphones],
   ['/activity', 'Activity Log', History], ['/admins', 'Admins & Roles', Users], ['/settings', 'Settings', Settings],
 ] as const;

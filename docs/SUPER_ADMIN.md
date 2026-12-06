@@ -86,3 +86,27 @@ Those screens show a "view only" notice while `VITE_FUNCTIONS_ENABLED=false` (de
 (logos are stored inside Firestore). Staff roles still work on Spark via `node firebase/scripts/set-role.mjs email role`.
 The Windows app runs standalone (no licence check) until `licensePublicKey` is filled in `desktop/cloud.config.json`.
 When you upgrade to Blaze: set `VITE_FUNCTIONS_ENABLED=true`, run 3-SETUP-LICENSE-KEY.bat, rebuild the panel and deploy.
+
+## Support chat, device locations, clearing history (free Spark plan)
+
+These work **without Cloud Functions**, so they run on the free plan. After updating, deploy the rules once, from the `admin` folder:
+
+```
+npx firebase deploy --only firestore:rules
+npx firebase deploy --only hosting
+```
+
+- **Support**: the Windows app (Support screen) writes messages to Firestore; they appear in the panel under *Support*. Admins/Super Admin can **Clear chat** (deletes the messages) or **Delete chat** (deletes the ticket too).
+- **Locations** (new panel page): each computer reports once when the software opens. If the customer allows it, the position is a GPS fix when Windows provides one (*Exact*), otherwise the city is found from the internet address (*Approx.*). If the customer says "Not now", only the computer name is reported, never a location. Map: OpenStreetMap, with a Google Maps link.
+- **Activity Log → Clear history** (Super Admin only). The clearing itself is recorded afterwards.
+- **In the Windows app** the Owner can clear the audit history (Settings → Audit log). A reason is required and the clearing is recorded.
+
+Security note (Spark plan): the Windows app has no login, so Firestore rules allow it only to (1) create/read a support chat identified by a random 32-character id, and (2) write its own heartbeat. Every field is validated and size-limited, the app cannot list or read anything else, and no business data is ever sent. With the Blaze plan this can be tightened further with Cloud Functions.
+
+## Panel says "No access"
+
+The panel opens only for accounts with a role. Run once on your computer (with your service-account JSON): `node firebase/scripts/set-role.mjs digitaltarget.digital@gmail.com superAdmin`, then sign out and in again.
+
+## User guides
+
+`docs/USER-GUIDE-EN.pdf` and `docs/USER-GUIDE-UR.pdf` (also `.html`). The Urdu guide uses **Jameel Noori Nastaleeq** if it is installed on the computer, and otherwise an embedded Nastaliq font. They also open from the app: Settings → About → User guide. To edit: change `docs/guide/content.mjs`, then `node docs/guide/build.mjs`.

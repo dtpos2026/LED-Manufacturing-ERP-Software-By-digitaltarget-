@@ -11,7 +11,7 @@ export function verifyPassword(pw: string, stored: string): boolean {
   const a = scryptSync(pw, Buffer.from(s, 'hex'), 64), b = Buffer.from(h, 'hex'); return a.length === b.length && timingSafeEqual(a, b);
 }
 const Pw = z.string().min(8, 'Password must be at least 8 characters').max(128);
-const Username = z.string().trim().min(3, 'Username must be at least 3 characters').max(40).regex(/^[A-Za-z0-9._-]+$/, 'Use letters, numbers, dot, dash or underscore only');
+const Username = z.string().trim().min(3, 'Username must be at least 3 characters').max(40).regex(/^[A-Za-z0-9._@+-]+$/, 'Username cannot contain spaces. Use letters, numbers and . _ - @ only (for example: admin or admin123)');
 
 export const needsSetup = (db: Db) => one<{ n: number }>(db, 'SELECT COUNT(*) n FROM users')!.n === 0;
 

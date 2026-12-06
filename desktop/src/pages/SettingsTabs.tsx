@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Database, FolderOpen, RotateCcw, ShieldCheck } from 'lucide-react';
-import { Btn, Field, Inp, Sel, Modal, Table, SearchInput, DateRange, Chip, useQuery, useAct, useDebounced, useToast, iso, statusChip } from '@/components/kit';
+import { Database, FolderOpen, RotateCcw, ShieldCheck, Trash2, MapPin } from 'lucide-react';
+import { Btn, Field, Inp, Sel, Modal, ReasonDialog, Table, SearchInput, DateRange, Chip, useQuery, useAct, useDebounced, useToast, iso, statusChip } from '@/components/kit';
 import { call } from '@/lib/api';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
@@ -73,13 +73,20 @@ export function BackupTab() {
 export function AuditTab() {
   const [q, setQ] = useState(''), [from, setFrom] = useState(iso(new Date(Date.now() - 7 * 864e5))), [to, setTo] = useState(iso()); const dq = useDebounced(q);
   const l = useQuery<{ id: number; at: string; username: string; action: string; entity?: string; entity_id?: string; details?: string }[]>('audit:list', { from, to, q: dq });
-  return <><div className="flex flex-wrap items-center gap-3 mb-4"><SearchInput value={q} onChange={setQ} placeholder="Search user or action" /><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /></div>
+  const { can } = useAuth(); const { act, busy } = useAct(); const [ask, setAsk] = useState(false);
+  return <><div className="flex flex-wrap items-center gap-3 mb-4"><SearchInput value={q} onChange={setQ} placeholder="Search user or action" /><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} />
+    {can('users.manage') && <Btn kind="danger" className="ml-auto" disabled={busy} onClick={() => setAsk(true)}><Trash2 size={16} />Clear audit history</Btn>}</div>
+    {ask && <ReasonDialog title="Clear the whole audit history?" confirm="Clear history" danger onClose={() => setAsk(false)} onSubmit={async (reason) => { setAsk(false); const n = await act('audit:clear', { reason }, 'Audit history cleared'); if (n !== undefined) l.reload(); }} />}
     <Table dense rows={l.data ?? []} empty={l.loading ? 'Loading…' : 'No activity.'} cols={[{ h: 'When', k: 'at', w: 160 }, { h: 'User', r: (r) => r.username ?? 'system' }, { h: 'Action', r: (r) => <b>{r.action}</b> }, { h: 'Record', r: (r) => (r.entity ? `${r.entity} #${r.entity_id ?? ''}` : '') }, { h: 'Details', r: (r) => <span className="text-xs text-muted break-all">{r.details ?? ''}</span> }]} /></>;
 }
 
 export function AboutTab() {
   const { session, signOut } = useAuth(); const [pw, setPw] = useState({ o: '', n: '' }); const { act, busy } = useAct();
+  const loc = useQuery<{ consent: boolean | null }>('cloud:status');
   return <div className="max-w-xl space-y-5"><div className="card p-5 flex items-center gap-3"><ShieldCheck className="text-primary" /><div><div className="font-bold">LED Bulb Manufacturing ERP</div><div className="text-sm text-muted">Developed by Digital Target – Software & Technologies · Runs fully offline on this computer.</div></div></div>
+    <div className="card p-5 flex items-center gap-3"><MapPin className="text-primary shrink-0" /><div className="flex-1"><div className="font-bold">Share this computer’s location with Digital Target</div><div className="text-sm text-muted">Only the place of this computer is sent (no business data). Used for support and licensing.</div></div>
+      <Btn disabled={busy || loc.loading} onClick={async () => { await act('cloud:setConsent', { allow: !loc.data?.consent }, loc.data?.consent ? 'Location sharing is off' : 'Location sharing is on'); loc.reload(); }}>{loc.data?.consent ? 'Turn off' : 'Turn on'}</Btn></div>
+    <div className="card p-5 flex items-center gap-3"><div className="flex-1"><div className="font-bold">User guide</div><div className="text-sm text-muted">Every screen explained step by step.</div></div><Btn onClick={() => void act('help:open', { lang: 'en' })}>English</Btn><Btn onClick={() => void act('help:open', { lang: 'ur' })} style={{ fontFamily: "'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif" }}>اردو</Btn></div>
     <div className="card p-5"><div className="font-bold mb-3">Signed in as {session?.fullName} ({session?.role})</div><div className="grid grid-cols-2 gap-3"><Field label="Current password"><Inp type="password" value={pw.o} onChange={(e) => setPw({ ...pw, o: e.target.value })} /></Field><Field label="New password"><Inp type="password" value={pw.n} onChange={(e) => setPw({ ...pw, n: e.target.value })} /></Field></div>
       <div className="flex gap-2 mt-4"><Btn kind="primary" disabled={busy || !pw.o || pw.n.length < 8} onClick={async () => { const r = await act('auth:changePassword', { oldPassword: pw.o, newPassword: pw.n }, 'Password changed'); if (r !== undefined) setPw({ o: '', n: '' }); }}>Change password</Btn><Btn onClick={() => void signOut()}>Sign out</Btn></div></div></div>;
 }

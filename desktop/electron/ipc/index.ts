@@ -8,6 +8,7 @@ import type { Db } from '../db/database';
 import type { Session } from '../services/auth';
 import { createBackup, verifyBackup } from '../services/backup';
 import { audit, friendly } from '../services/core';
+import * as CL from '../services/cloud';
 import { dispatch, registry, type Env, type DispatchResult } from './registry';
 
 interface Opts { dbPath: string; closeDb: () => void }
@@ -76,5 +77,31 @@ export function registerIpc(db: Db, opts: Opts): void {
       waWin.webContents.on('will-navigate', (ev, u) => { if (!/^https:\/\/([\w-]+\.)?whatsapp\.com\//.test(u)) { ev.preventDefault(); if (/^https:\/\//.test(u)) void shell.openExternal(u); } });
     }
     await waWin.loadURL(url); waWin.show(); waWin.focus(); return true;
+  });
+
+  // --- Digital Target cloud link (support chat + device location). No ERP data is ever sent. ---
+  const stateFile = path.join(path.dirname(opts.dbPath), 'cloud-state.json'); const cst = CL.loadState(stateFile); const saveCst = (x: CL.CloudState) => CL.saveState(stateFile, x);
+  const cc: CL.CloudCfg = { projectId: cfg.projectId }; const cf = fetch as unknown as CL.Fetch;
+  const dev = (): CL.Dev => ({ computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}`, appVersion: app.getVersion(), company: (db.prepare('SELECT name FROM company_settings WHERE id=1').get() as { name?: string } | undefined)?.name ?? '' });
+  native('support:send', null, (p) => CL.sendMessage(cf, cc, cst, dev(), String(p?.text ?? ''), saveCst));
+  native('support:thread', null, async () => ({ messages: await CL.readThread(cf, cc, cst, saveCst) }));
+  native('support:clear', null, async () => { cst.clearedAt = Date.now(); saveCst(cst); return true; });   // hides the chat on this computer only
+  // Asks once (Windows location permission works the same way); a "No" is respected: only the heartbeat is sent, no location.
+  native('cloud:report', null, async (p) => {
+    if (cst.consent === undefined) {
+      const r = await dialog.showMessageBox(win(), { type: 'question', buttons: ['Allow', 'Not now'], defaultId: 0, cancelId: 1, title: 'Digital Target support', message: 'Share this computer\u2019s location with Digital Target?', detail: 'Only the place of this computer (not your business data) is sent, so support and licensing know where the software is running. You can change this later in Settings.' });
+      cst.consent = r.response === 0; saveCst(cst);
+    }
+    let place: CL.Place = { source: 'none' };
+    if (cst.consent) place = typeof p?.lat === 'number' && typeof p?.lng === 'number' ? { lat: p.lat, lng: p.lng, accuracy: typeof p.accuracy === 'number' ? p.accuracy : undefined, source: 'gps' } : await CL.ipPlace(cf);
+    await CL.reportDevice(cf, cc, cst, dev(), place); return { consent: !!cst.consent, source: place.source, city: place.city ?? null };
+  });
+  native('cloud:setConsent', null, async (p) => { cst.consent = !!p?.allow; saveCst(cst); return cst.consent; });
+  native('cloud:status', null, async () => ({ consent: cst.consent ?? null, deviceId: cst.deviceId.slice(0, 8) }));
+  // --- user guide (PDF) opens in the computer's PDF viewer / browser ---
+  native('help:open', null, async (p) => {
+    const lang = p?.lang === 'ur' ? 'UR' : 'EN'; const dir = app.isPackaged ? path.join(process.resourcesPath, 'guide') : path.join(__dirname, '../../../docs');
+    const f = [`USER-GUIDE-${lang}.pdf`, `USER-GUIDE-${lang}.html`].map((n) => path.join(dir, n)).find((x) => fs.existsSync(x)); if (!f) throw new Error('The user guide file was not found.');
+    const err = await shell.openPath(f); if (err) throw new Error(err); return true;
   });
 }

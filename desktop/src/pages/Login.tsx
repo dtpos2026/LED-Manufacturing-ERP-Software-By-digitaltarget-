@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock } from 'lucide-react';
+import { GeoMark } from '@/components/art';
 import { call } from '@/lib/api';
 import { useAuth, type Session } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
@@ -20,12 +20,12 @@ export default function Login() {
     <div className="h-full grid place-items-center" style={{ background: `linear-gradient(135deg, ${theme.sidebar}, ${theme.primary})` }}>
       <form onSubmit={submit} className="card w-[430px] p-8 pop" style={{ animationDelay: '0s' }}>
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="h-14 w-14 rounded-2xl grid place-items-center text-white mb-3" style={{ background: 'var(--primary)' }}><Lock size={26} /></div>
+          <div className="h-16 w-16 rounded-2xl grid place-items-center mb-3 shadow-lg" style={{ background: 'var(--primary)' }}>{theme.logoUrl ? <img src={theme.logoUrl} alt="" className="h-10 object-contain" /> : <GeoMark size={38} />}</div>
           <h1 className="text-xl font-extrabold">{theme.loginTitle || theme.appName}</h1>
           <p className="text-sm text-muted mt-1">{needsSetup ? 'Welcome. Create the Owner account to begin.' : theme.loginSubtitle || 'Sign in to continue'}</p></div>
         <div className="space-y-3">
           {needsSetup && <Field label="Full name"><Inp autoFocus value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>}
-          <Field label="Username"><Inp autoFocus={!needsSetup} autoComplete="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></Field>
+          <Field label="Username" hint={needsSetup ? 'No spaces. Example: admin or admin123' : undefined}><Inp autoFocus={!needsSetup} autoComplete="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></Field>
           <Field label="Password" hint={needsSetup ? 'At least 8 characters.' : undefined}><Inp type="password" autoComplete={needsSetup ? 'new-password' : 'current-password'} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
           {needsSetup && <Field label="Confirm password"><Inp type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} /></Field>}
           {err && <div role="alert" className="text-sm font-medium text-red-600 bg-red-50 rounded-lg px-3 py-2">{err}</div>}

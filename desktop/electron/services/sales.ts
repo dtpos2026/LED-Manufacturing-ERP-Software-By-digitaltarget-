@@ -191,5 +191,5 @@ export { stockQty };
 export function posWalkIn(db: Db, ctx: Ctx): number {
   const c = one<{ id: number }>(db, "SELECT id FROM customers WHERE name='Walk-in Customer' LIMIT 1");
   if (c) { run(db, 'UPDATE customers SET is_active=1 WHERE id=?', c.id); return c.id; }
-  return lastId(run(db, "INSERT INTO customers(name, phone, address) VALUES ('Walk-in Customer', NULL, 'Counter sale')"));
+  return lastId(run(db, "INSERT INTO customers(code, name, phone, address) VALUES (?, 'Walk-in Customer', NULL, 'Counter sale')", nextNo(db, 'customer')));
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { KeyRound, RefreshCw, ShieldAlert } from 'lucide-react';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
+import { GeoMark } from '@/components/art';
 import { useLicense } from '@/lib/license';
 
 /** Shown instead of the app when the licence is missing, expired, suspended, revoked or the device is blocked. Data is never deleted. */
@@ -12,7 +13,7 @@ export default function LicenseScreen() {
   return (
     <div className="h-full grid place-items-center p-6" style={{ background: 'var(--bg)' }}>
       <div className="card p-10 w-full max-w-lg text-center">
-        {blocked ? <ShieldAlert size={44} className="mx-auto text-orange-500" /> : <KeyRound size={44} className="mx-auto" style={{ color: 'var(--primary)' }} />}
+        {blocked ? <ShieldAlert size={44} className="mx-auto text-orange-500" /> : <div className="h-16 w-16 rounded-2xl grid place-items-center mx-auto" style={{ background: 'var(--primary)' }}><GeoMark size={38} /></div>}
         <h1 className="text-2xl font-extrabold mt-4">{info?.state === 'unlicensed' ? 'Activate your software' : 'Licence needs attention'}</h1>
         <p role="status" className="text-muted mt-2">{info?.message}</p>
         <form onSubmit={submit} className="mt-6 space-y-3 text-left">

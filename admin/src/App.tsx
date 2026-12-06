@@ -8,6 +8,7 @@ import Companies from './pages/Companies';
 import Themes from './pages/Themes';
 import Licenses from './pages/Licenses';
 import Devices from './pages/Devices';
+import Locations from './pages/Locations';
 import Modules from './pages/Modules';
 import Billing from './pages/Billing';
 import Support from './pages/Support';
@@ -23,7 +24,7 @@ function Gate() {
     <p className="text-sm text-muted mt-2">{user.email} is not an authorised Digital Target staff account. Ask a Super Admin to assign you a role.</p><button onClick={logout} className="btn btn-primary mt-5">Sign out</button></div></div>);
   return (<Routes><Route element={<Shell />}>
     <Route index element={<Dashboard />} /><Route path="companies" element={<Companies />} /><Route path="themes" element={<Themes />} />
-    <Route path="licenses" element={<Licenses />} /><Route path="devices" element={<Devices />} /><Route path="modules" element={<Modules />} /><Route path="billing" element={<Billing />} />
+    <Route path="licenses" element={<Licenses />} /><Route path="devices" element={<Devices />} /><Route path="locations" element={<Locations />} /><Route path="modules" element={<Modules />} /><Route path="billing" element={<Billing />} />
     <Route path="support" element={<Support />} /><Route path="activity" element={<Activity />} /><Route path="admins" element={<Admins />} /><Route path="settings" element={<Settings />} />
     <Route path="*" element={<Navigate to="/" replace />} /></Route></Routes>);
 }

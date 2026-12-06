@@ -1,4 +1,4 @@
-import { ShoppingBag, MessageCircle, Home, ShoppingCart, Box, Settings, Factory, Warehouse, FileText, Undo2, ShieldCheck, Truck, Users, Landmark, Wallet, BarChart3, TrendingUp, Cog, Package, ListTree, RefreshCw, type LucideIcon } from 'lucide-react';
+import { ShoppingBag, MessageCircle, Headphones, Home, ShoppingCart, Box, Settings, Factory, Warehouse, FileText, Undo2, ShieldCheck, Truck, Users, Landmark, Wallet, BarChart3, TrendingUp, Cog, Package, ListTree, RefreshCw, type LucideIcon } from 'lucide-react';
 import type { ModuleKey } from '@dt/contracts';
 
 export interface NavEntry { to: string; label: string; icon: LucideIcon }
@@ -25,14 +25,14 @@ export const NAV_VIBRANT: NavEntry[][] = [
   [e('/', 'Dashboard', Home), e('/purchases', 'Purchases', ShoppingCart), e('/raw-materials', 'Raw Materials', Box), e('/products', 'Products & BOM', Cog),
     e('/production', 'Production', Factory), e('/warehouses', 'Warehouses', Warehouse), e('/sales', 'Sales & Invoices', FileText), e('/pos', 'POS Counter', ShoppingBag),
     e('/sales-return', 'Sales Returns', Undo2), e('/warranty', 'Warranty & Replacements', ShieldCheck)],
-  [e('/whatsapp', 'WhatsApp', MessageCircle), e('/suppliers', 'Suppliers', Truck), e('/customers', 'Customers', Users), e('/accounts', 'Accounts', Landmark), e('/expenses', 'Expenses', Wallet)],
+  [e('/whatsapp', 'WhatsApp', MessageCircle), e('/support', 'Support', Headphones), e('/suppliers', 'Suppliers', Truck), e('/customers', 'Customers', Users), e('/accounts', 'Accounts', Landmark), e('/expenses', 'Expenses', Wallet)],
   [e('/reports', 'Reports', BarChart3), e('/settings', 'Settings', Settings)],
 ];
 export const NAV_VIBRANT_DARK: NavEntry[][] = NAV_VIBRANT.map((g, i) => (i === 0
   ? g.map((x) => (x.to === '/' ? e('/', 'Overview', Home) : x.to === '/sales-return' ? e(x.to, 'Sales Return', Undo2) : x.to === '/warranty' ? e(x.to, 'Warranty & Replacement', ShieldCheck) : x))
   : g));
 export const NAV_SIMPLE: NavEntry[][] = [[
-  e('/', 'Dashboard', Home), e('/purchases', 'Purchases', ShoppingCart), e('/sales', 'Sales', TrendingUp), e('/pos', 'POS', ShoppingBag), e('/whatsapp', 'WhatsApp', MessageCircle), e('/production', 'Production', Cog),
+  e('/', 'Dashboard', Home), e('/purchases', 'Purchases', ShoppingCart), e('/sales', 'Sales', TrendingUp), e('/pos', 'POS', ShoppingBag), e('/whatsapp', 'WhatsApp', MessageCircle), e('/support', 'Support', Headphones), e('/production', 'Production', Cog),
   e('/warehouses', 'Warehouse', Package), e('/accounts', 'Accounts', Wallet), e('/reports', 'Reports', BarChart3), e('/settings', 'Settings', Settings),
 ]];
 export { ListTree, RefreshCw };
@@ -41,5 +41,5 @@ export { ListTree, RefreshCw };
 export const PERM: Record<string, string> = {
   '/': 'dashboard.view', '/suppliers': 'parties.manage', '/customers': 'parties.manage', '/raw-materials': 'rawMaterials.manage', '/products': 'products.manage',
   '/warehouses': 'warehouses.view', '/purchases': 'purchases.manage', '/production': 'production.manage', '/sales': 'sales.manage', '/sales-return': 'salesReturn.manage',
-  '/pos': 'sales.manage', '/whatsapp': '', '/warranty': 'warranty.manage', '/accounts': 'accounts.view', '/expenses': 'expenses.manage', '/reports': 'reports.view',
+  '/pos': 'sales.manage', '/whatsapp': '', '/support': '', '/warranty': 'warranty.manage', '/accounts': 'accounts.view', '/expenses': 'expenses.manage', '/reports': 'reports.view',
 };

@@ -1,6 +1,6 @@
 import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, serverTimestamp, setLogLevel } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, serverTimestamp, setLogLevel } from 'firebase/firestore';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -149,6 +149,51 @@ describe('support tickets', () => {
   });
 });
 
+const anon = () => env.unauthenticatedContext().firestore();
+const TID = 'a'.repeat(32), DID = 'b'.repeat(32);
+describe('Windows app on the Spark plan (no login)', () => {
+  const ticket = (over: Record<string, unknown> = {}) => ({ source: 'app', status: 'open', subject: 'Printer help', company: 'Noor LED', companyId: 'app', deviceId: DID, createdAt: serverTimestamp(), ...over });
+  it('can open a ticket and chat, but only with valid, size-limited data', async () => {
+    await assertSucceeds(setDoc(doc(anon(), `supportTickets/${TID}`), ticket()));
+    await assertFails(setDoc(doc(anon(), 'supportTickets/short'), ticket()));                          // id must be 32 hex
+    await assertFails(setDoc(doc(anon(), `supportTickets/${'c'.repeat(32)}`), ticket({ status: 'solved' })));
+    await assertFails(setDoc(doc(anon(), `supportTickets/${'d'.repeat(32)}`), ticket({ subject: 'x'.repeat(200) })));
+    await assertFails(setDoc(doc(anon(), `supportTickets/${'e'.repeat(32)}`), ticket({ extra: 1 })));
+    await assertFails(setDoc(doc(anon(), `supportTickets/${'f'.repeat(32)}`), ticket({ companyId: 'c1' })));   // cannot pose as a real company
+    await assertSucceeds(addDoc(collection(anon(), `supportTickets/${TID}/messages`), { from: 'customer', text: 'Hello', createdAt: serverTimestamp() }));
+    await assertFails(addDoc(collection(anon(), `supportTickets/${TID}/messages`), { from: 'staff', text: 'spoof', createdAt: serverTimestamp() }));
+    await assertFails(addDoc(collection(anon(), `supportTickets/${TID}/messages`), { from: 'customer', text: 'x'.repeat(2001), createdAt: serverTimestamp() }));
+    await assertFails(addDoc(collection(anon(), 'supportTickets/t1/messages'), { from: 'customer', text: 'into a real company ticket', createdAt: serverTimestamp() }));
+  });
+  it('reads its own chat by id, never lists tickets, cannot edit or delete', async () => {
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), `supportTickets/${TID}`), { source: 'app', status: 'open', subject: 's', company: 'n', companyId: 'app', deviceId: DID, createdAt: 1 }); });
+    await assertSucceeds(getDoc(doc(anon(), `supportTickets/${TID}`)));
+    await assertFails(getDoc(doc(anon(), 'supportTickets/t1')));
+    await assertFails(getDocs(collection(anon(), 'supportTickets')));
+    await assertFails(updateDoc(doc(anon(), `supportTickets/${TID}`), { status: 'closed' }));
+    await assertFails(deleteDoc(doc(anon(), `supportTickets/${TID}`)));
+  });
+  it('staff can clear a chat and delete a ticket; support staff cannot delete', async () => {
+    await env.withSecurityRulesDisabled(async (c) => { const d = c.firestore(); await setDoc(doc(d, `supportTickets/${TID}`), { source: 'app', status: 'open', subject: 's', company: 'n', companyId: 'app', deviceId: DID, createdAt: 1 }); await setDoc(doc(d, `supportTickets/${TID}/messages/m1`), { from: 'customer', text: 'hi' }); });
+    await assertFails(deleteDoc(doc(as('support'), `supportTickets/${TID}/messages/m1`)));
+    await assertSucceeds(deleteDoc(doc(as('admin'), `supportTickets/${TID}/messages/m1`)));
+    await assertSucceeds(deleteDoc(doc(as('admin'), `supportTickets/${TID}`)));
+  });
+  it('device heartbeat: writes valid location only, panel staff read it', async () => {
+    const hb = (over: Record<string, unknown> = {}) => ({ deviceId: DID, computerName: 'PC1', windowsVersion: 'Windows 11', appVersion: '1.0.0', company: 'Noor LED', lat: 31.5, lng: 74.3, accuracy: 20, source: 'gps', city: 'Lahore', country: 'Pakistan', lastSeen: serverTimestamp(), ...over });
+    await assertSucceeds(setDoc(doc(anon(), `appDevices/${DID}`), hb()));
+    await assertSucceeds(setDoc(doc(anon(), `appDevices/${DID}`), hb({ lat: 24.8 })));                // re-report (update)
+    await assertFails(setDoc(doc(anon(), `appDevices/${DID}`), hb({ lat: 999 })));
+    await assertFails(setDoc(doc(anon(), `appDevices/${DID}`), hb({ lastSeen: 1 })));
+    await assertFails(setDoc(doc(anon(), `appDevices/${DID}`), hb({ isAdmin: true })));
+    await assertFails(setDoc(doc(anon(), 'appDevices/not-hex'), hb({ deviceId: 'not-hex' })));
+    await assertFails(getDoc(doc(anon(), `appDevices/${DID}`)));
+    await assertSucceeds(getDoc(doc(as('support'), `appDevices/${DID}`)));
+    await assertFails(deleteDoc(doc(as('support'), `appDevices/${DID}`)));
+    await assertSucceeds(deleteDoc(doc(as('admin'), `appDevices/${DID}`)));
+  });
+});
+
 describe('activity log', () => {
   it('staff can only append entries as themselves with a server timestamp; nobody edits or deletes', async () => {
     const db = as('admin', 'a1');
@@ -156,7 +201,8 @@ describe('activity log', () => {
     await assertFails(addDoc(collection(db, 'activityLogs'), { adminId: 'someone-else', action: 'x', createdAt: serverTimestamp() }));
     await assertFails(addDoc(collection(db, 'activityLogs'), { adminId: 'a1', action: 'x', createdAt: 123 }));   // forged time
     await assertFails(updateDoc(ref, { action: 'edited' }));
-    await assertFails(deleteDoc(ref));
+    await assertFails(deleteDoc(ref));                       // an ordinary admin cannot erase history
+    await assertSucceeds(deleteDoc(doc(as('superAdmin'), ref.path)));   // only the Super Admin can clear it
   });
   it('only admins read the log', async () => {
     await assertSucceeds(getDoc(doc(as('admin'), 'activityLogs/none')));

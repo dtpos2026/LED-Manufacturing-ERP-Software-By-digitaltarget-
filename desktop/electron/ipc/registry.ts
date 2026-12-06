@@ -142,6 +142,7 @@ export const registry: Record<string, Entry> = {
   'reports:payables': R('reports.view', ({ db }) => A.payablesReport(db)),
   'reports:wastage': R('reports.view', ({ db }, p) => A.wastageReport(db, d(p).from, d(p).to)),
   'reports:defective': R('reports.view', ({ db }) => A.defectiveReport(db)),
+  'audit:clear': W('users.manage', ({ db }, p, c) => { const why = str(p?.reason, 'Give a reason'); const n = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM audit_logs')!.n; run(db, 'DROP TRIGGER trg_audit_no_delete'); run(db, 'DELETE FROM audit_logs'); run(db, "CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'AUDIT_IMMUTABLE'); END"); audit(db, c, 'audit.cleared', undefined, undefined, { removed: n, reason: why }); return n; }),
   'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),
   'backup:status': R('', ({ db }) => K.backupStatus(db)),
 

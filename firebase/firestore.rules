@@ -91,18 +91,52 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---- support: staff full; a verified device may open/read tickets of its own company ----
+    // ---- support: staff full; a verified device, or the Windows app (Spark plan, no login), may open/read tickets ----
+    // App tickets carry source == 'app' and a random 32-hex id that acts as the secret; they can be fetched by id but never listed.
+    function appTicketId(id) { return id.matches('^[0-9a-f]{32}$'); }
+    function isAppTicket(ticketId) { return get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.get('source', '') == 'app'; }
     match /supportTickets/{ticketId} {
-      allow read: if isSupport() || (isDeviceOf(resource.data.companyId));
-      allow create: if isSupport() || (isDeviceOf(request.resource.data.companyId) && request.resource.data.status == 'open');
+      allow read: if isSupport() || isDeviceOf(resource.data.companyId) || resource.data.get('source', '') == 'app';
+      allow create: if isSupport() || (isDeviceOf(request.resource.data.companyId) && request.resource.data.status == 'open')
+        || (appTicketId(ticketId) && request.resource.data.source == 'app' && request.resource.data.status == 'open'
+            && request.resource.data.keys().hasOnly(['source', 'status', 'subject', 'company', 'companyId', 'deviceId', 'createdAt'])
+            && request.resource.data.subject is string && request.resource.data.subject.size() > 0 && request.resource.data.subject.size() <= 120
+            && request.resource.data.company is string && request.resource.data.company.size() <= 120
+            && request.resource.data.companyId == 'app'
+            && request.resource.data.deviceId is string && request.resource.data.deviceId.size() <= 64
+            && request.resource.data.createdAt == request.time);
       allow update: if isSupport() && untouched(['companyId', 'createdAt']);
-      allow delete: if false;
+      allow delete: if isAdmin();                    // "Delete chat"
       match /messages/{messageId} {
-        allow read: if isSupport() || isDeviceOf(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.companyId);
+        allow read: if isSupport() || isDeviceOf(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.companyId) || isAppTicket(ticketId);
         allow create: if (isSupport() && request.resource.data.from == 'staff')
-          || (isDeviceOf(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.companyId) && request.resource.data.from == 'customer');
-        allow update, delete: if false;
+          || (isDeviceOf(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.companyId) && request.resource.data.from == 'customer')
+          || (isAppTicket(ticketId) && request.resource.data.from == 'customer'
+              && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt'])
+              && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+              && request.resource.data.createdAt == request.time);
+        allow update: if false;
+        allow delete: if isAdmin();                  // "Clear chat"
       }
+    }
+
+    // ---- Windows app heartbeat + location (Spark plan: no login, so it is strictly validated and write-only for the app) ----
+    match /appDevices/{deviceId} {
+      allow read: if isStaff();
+      allow create, update: if deviceId.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasOnly(['deviceId', 'computerName', 'windowsVersion', 'appVersion', 'company', 'lat', 'lng', 'accuracy', 'source', 'city', 'country', 'lastSeen'])
+        && request.resource.data.deviceId == deviceId
+        && request.resource.data.computerName is string && request.resource.data.computerName.size() <= 80
+        && request.resource.data.windowsVersion is string && request.resource.data.windowsVersion.size() <= 80
+        && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 20
+        && request.resource.data.company is string && request.resource.data.company.size() <= 120
+        && (!('lat' in request.resource.data) || (request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90))
+        && (!('lng' in request.resource.data) || (request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180))
+        && (!('accuracy' in request.resource.data) || request.resource.data.accuracy is number)
+        && request.resource.data.get('source', 'none') in ['gps', 'ip', 'none']
+        && request.resource.data.get('city', '').size() <= 80 && request.resource.data.get('country', '').size() <= 80
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if isAdmin();
     }
 
     // ---- activity log: append-only; staff may only record events as themselves ----
@@ -110,7 +144,8 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isStaff() && request.resource.data.adminId == request.auth.uid
         && request.resource.data.action is string && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isSuper();                    // "Clear history" (the panel then records who cleared it)
     }
 
     // ---- global settings ----

@@ -16,6 +16,7 @@ import Accounts from '@/pages/Accounts';
 import Expenses from '@/pages/Expenses';
 import Reports from '@/pages/Reports';
 import Pos from '@/pages/Pos';
+import Support from '@/pages/Support';
 import Whatsapp from '@/pages/Whatsapp';
 import { ThemeProvider } from '@/lib/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
@@ -46,7 +47,7 @@ function Gate() {
       {R('/suppliers', <Parties kind="SUPPLIER" />)}{R('/customers', <Parties kind="CUSTOMER" />)}
       {R('/raw-materials', <Items mode="materials" />)}{R('/products', <Items mode="products" />)}
       {R('/warehouses', <Warehouses />)}{R('/purchases', <Purchases />)}{R('/production', <Production />)}
-      {R('/sales', <Sales />)}{R('/pos', <Pos />)}{R('/whatsapp', <Whatsapp />)}{R('/sales-return', <Returns />)}{R('/warranty', <Warranty />)}
+      {R('/sales', <Sales />)}{R('/pos', <Pos />)}{R('/whatsapp', <Whatsapp />)}{R('/support', <Support />)}{R('/sales-return', <Returns />)}{R('/warranty', <Warranty />)}
       {R('/accounts', <Accounts />)}{R('/expenses', <Expenses />)}{R('/reports', <Reports />)}
       <Route path="settings" element={<Settings />} />
       <Route path="parties" element={<Navigate to="/customers" replace />} /><Route path="bom" element={<Navigate to="/products" replace />} />
@@ -55,7 +56,21 @@ function Gate() {
     </Route></Routes></HashRouter>
   );
 }
+/** Tells Digital Target's panel that this computer is alive and where it is (asks permission once; a GPS fix if Windows gives one, else the city). */
+function useLocationReport() {
+  useEffect(() => {
+    if (!window.erp) return; let done = false;
+    const send = (p?: { lat: number; lng: number; accuracy: number }) => { if (!done) { done = true; void call('cloud:report', p ?? {}).catch(() => undefined); } };
+    const t = setTimeout(() => {
+      if (!navigator.geolocation) return send();
+      const fb = setTimeout(() => send(), 9000);
+      navigator.geolocation.getCurrentPosition((g) => { clearTimeout(fb); send({ lat: g.coords.latitude, lng: g.coords.longitude, accuracy: g.coords.accuracy }); }, () => { clearTimeout(fb); send(); }, { timeout: 8000, maximumAge: 600000 });
+    }, 4000);
+    return () => clearTimeout(t);
+  }, []);
+}
 export default function App() {
+  useLocationReport();
   const [splash, setSplash] = useState(splashWanted());   // opening screen: once per launch; the app loads underneath meanwhile
   return <ThemeProvider><ToastProvider><LicenseProvider><AuthProvider><Gate /></AuthProvider></LicenseProvider>{splash && <Splash onDone={() => setSplash(false)} />}</ToastProvider></ThemeProvider>;
 }

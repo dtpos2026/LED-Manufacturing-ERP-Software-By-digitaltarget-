@@ -63,6 +63,14 @@
         "filter": [
           "*.sql"
         ]
+      },
+      {
+        "from": "../docs",
+        "to": "guide",
+        "filter": [
+          "USER-GUIDE-*.pdf",
+          "USER-GUIDE-*.html"
+        ]
       }
     ],
     "asar": true,

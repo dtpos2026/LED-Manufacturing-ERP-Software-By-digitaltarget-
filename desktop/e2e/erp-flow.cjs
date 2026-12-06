@@ -46,6 +46,19 @@ let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log
     await p.screenshot({ path: `e2e${route.replace(/\//g, '-') || '-home'}.png` });
   }
   // accounting figures via API
+  // --- POS counter, support, WhatsApp, branding and audit clear ---
+  await api('settings:saveCompany', { name: 'Noor LED Works', reminderDays: 7, footerLang: 'both', logo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' });
+  ok((await api('settings:get')).data.logo?.startsWith('data:image/png'), 'company logo stored');
+  await p.goto('http://localhost:5173/#/pos'); await p.waitForSelector('text=POS Counter');
+  await p.locator('input[placeholder^="Scan barcode"]').fill('LED Bulb'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+  await p.screenshot({ path: 'e2e-pos.png' }); const pay = p.locator('button:has-text("Complete sale")'); ok(await pay.count() > 0, 'POS shows complete-sale button');
+  if (await pay.isEnabled()) { await pay.click(); await p.waitForTimeout(1500); await p.screenshot({ path: 'e2e-pos-receipt.png' }); ok(await p.locator('.modal-back').count() > 0, 'POS sale completed and receipt shown'); await p.keyboard.press('Escape'); }
+  const sales = (await api('sales:list', {})).data; ok(Array.isArray(sales) && sales.length >= 1, 'sales exist after POS');
+  for (const [route, text] of [['/support', 'Support'], ['/whatsapp', 'WhatsApp'], ['/pos', 'POS Counter']]) { await p.goto('http://localhost:5173/#' + route); await p.waitForTimeout(400); ok(await p.locator('h1').first().textContent().then((t) => t.includes(text.split(' ')[0])), `page ${route} renders`); }
+  const before = (await api('audit:list', {})).data.length; ok(before > 5, 'audit has entries');
+  ok((await api('audit:clear', {})).ok === false, 'audit clear needs a reason');
+  const cleared = await api('audit:clear', { reason: 'e2e test' }); ok(cleared.ok, 'owner can clear audit history');
+  const after = (await api('audit:list', {})).data; ok(after.length === 1 && after[0].action === 'audit.cleared', 'clearing is itself recorded');
   const tb = (await api('reports:trialBalance', {})).data; ok(tb.balanced, 'trial balance balanced after UI flow');
   const bs = (await api('reports:balanceSheet', {})).data; ok(bs.balanced, 'balance sheet balanced');
   const wh = (await api('warehouses:list')).data; console.log(JSON.stringify(wh.map((w) => [w.code, w.qty, w.value])));
