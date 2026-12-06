@@ -13,7 +13,7 @@ A) WINDOWS APP  -> open the folder  "desktop"  , open cmd there, run:
 
 B) SUPER ADMIN PANEL (Supabase, free)  -> read docs\SUPER_ADMIN.md  (10 minutes, once):
       1) 3-SETUP-LICENSE-KEY.bat   (makes your licence keys)
-      2) 2-DEPLOY-PANEL.bat        (puts the panel online on Firebase Hosting, free; pick your Firebase project when asked)
+      2) 2-DEPLOY-PANEL.bat        (puts the panel online on Firebase Hosting, free)
 
 (Running the same commands from the main folder also works.)
 If anything fails, copy the red text and send it.
