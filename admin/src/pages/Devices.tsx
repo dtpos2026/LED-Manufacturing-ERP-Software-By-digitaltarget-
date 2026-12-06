@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth';
-import { useLive, tsMs } from '@/lib/data';
+import { useLive, tsMs, isOnline } from '@/lib/data';
 import { callFn } from '@/lib/fn';
 import { Empty, Pill, Title, FunctionsNotice } from '@/components/ui';
 
@@ -20,9 +20,9 @@ export default function Devices() {
   return (<><FunctionsNotice /><Title title="Devices" sub="Every Windows computer that activated a licence. Blocked or removed devices lose access at their next check." />
     {msg && <div className="card p-3 mb-4 text-sm">{msg}</div>}
     <div className="card overflow-hidden fade-up">{dev.error ? <Empty text={dev.error} /> : dev.rows.length === 0 ? <Empty text="No devices have activated yet." /> : (
-      <table className="w-full text-sm"><thead className="bg-soft text-left"><tr><th className="px-5 py-3">Computer</th><th>Company</th><th>Windows</th><th>App</th><th>Last seen</th><th>Status</th><th className="pr-5 text-right">Actions</th></tr></thead><tbody>
-        {dev.rows.map((d) => (<tr key={d.id} className="border-t border-line hover:bg-soft/60"><td className="px-5 py-3"><div className="font-semibold">{d.computerName ?? '-'}</div><div className="text-xs text-muted font-mono">{d.id.slice(0, 12)}</div></td><td><Link to={`/companies/${d.companyId}`} className="text-brand-2 hover:underline">{name[d.companyId] ?? d.companyId}</Link></td><td>{d.windowsVersion ?? '-'}</td><td>{d.appVersion ?? '-'}</td>
-          <td>{tsMs(d.lastSeen) ? new Date(tsMs(d.lastSeen)).toLocaleString('en-GB') : '-'}</td><td><Pill tone={t(d.status)}>{d.status}</Pill>{d.statusReason && <div className="text-xs text-muted">{d.statusReason}</div>}</td>
+      <table className="w-full text-sm"><thead className="bg-soft text-left"><tr><th className="px-5 py-3">Computer</th><th>Company</th><th>Windows</th><th>App</th><th>Online</th><th>Last seen</th><th>Status</th><th className="pr-5 text-right">Actions</th></tr></thead><tbody>
+        {dev.rows.map((d) => (<tr key={d.id} className="border-t border-line hover:bg-soft/60"><td className="px-5 py-3"><div className="font-semibold"><Link to={`/devices/${d.id}`} className="text-brand-2 hover:underline">{d.computerName ?? '-'}</Link></div><div className="text-xs text-muted font-mono">{d.id.slice(0, 12)}</div></td><td><Link to={`/companies/${d.companyId}`} className="text-brand-2 hover:underline">{name[d.companyId] ?? d.companyId}</Link></td><td>{d.windowsVersion ?? '-'}</td><td>{d.appVersion ?? '-'}</td>
+          <td><Pill tone={isOnline(tsMs(d.lastSeen)) ? 'green' : 'grey'}>{isOnline(tsMs(d.lastSeen)) ? 'Online' : 'Offline'}</Pill></td><td>{tsMs(d.lastSeen) ? new Date(tsMs(d.lastSeen)).toLocaleString('en-GB') : '-'}</td><td><Pill tone={t(d.status)}>{d.status}</Pill>{d.statusReason && <div className="text-xs text-muted">{d.statusReason}</div>}</td>
           <td className="pr-5 text-right whitespace-nowrap space-x-1">{admin && (d.status === 'active' ? <button className="btn btn-ghost !px-2.5 !py-1.5" onClick={() => set(d, 'blocked')}>Block</button> : d.status !== 'removed' || true ? <button className="btn btn-ghost !px-2.5 !py-1.5" onClick={() => set(d, 'active')}>Allow</button> : null)}
             {admin && d.status !== 'removed' && <button className="btn btn-ghost !px-2.5 !py-1.5 !text-red-600" onClick={() => set(d, 'removed')}>Remove</button>}</td></tr>))}</tbody></table>)}</div></>);
 }

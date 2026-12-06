@@ -55,7 +55,14 @@ const A: Record<string, (a: Actor, r: Record<string, any>) => Promise<unknown>> 
     need(a, ['superAdmin', 'admin']); const l = await lic(r.licenseId);
     if (!l.key_enc) throw pre('This licence was created before key viewing existed, so its key cannot be shown. Generate a new licence for this company.');
     let key: string; try { key = unseal(l.key_enc); } catch (e) { if (e instanceof FnError) throw e; throw pre('The key cannot be decrypted (the signing key on the server was changed).'); }
-    await log(a, 'license.reveal', 'licenses', l.id, l.company_id, {}); return { licenseKey: key };
+    if (!r.silent) await log(a, 'license.reveal', 'licenses', l.id, l.company_id, {}); return { licenseKey: key };
+  },
+  /** For licences made before key viewing existed: staff type the key they already have; it is checked against the stored hash, then kept encrypted. */
+  async attachLicenseKey(a, r) {
+    need(a, ['superAdmin', 'admin']); const l = await lic(r.licenseId), key = s(r.licenseKey, 10, 100, 'licenceKey');
+    if (sha256(normalizeKey(key)) !== l.key_hash) throw bad('This is not the key of this licence. Check the key and try again.');
+    const enc = seal(normalizeKey(key)); if (!enc) throw pre('The licence signing key is not set on the server.');
+    await db.from('licenses').update({ key_enc: enc, updated_at: Date.now() }).eq('id', l.id); await log(a, 'license.attachKey', 'licenses', l.id, l.company_id, {}); return { ok: true };
   },
   async suspendLicense(a, r) { return setStatus(a, r, 'suspended'); },
   async revokeLicense(a, r) { return setStatus(a, r, 'revoked'); },

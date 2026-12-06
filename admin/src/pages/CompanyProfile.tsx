@@ -1,21 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Copy, Check, KeyRound, MapPin } from 'lucide-react';
+import { ArrowLeft, Copy, KeyRound, MapPin } from 'lucide-react';
 import { ERP_MODULES } from '@dt/contracts';
 import { useAuth } from '@/auth';
 import { useLive, tsMs, ago } from '@/lib/data';
 import { callFn, dateOf, money } from '@/lib/fn';
-import { Empty, Panel, Pill } from '@/components/ui';
+import { Copyable, Empty, Panel, Pill } from '@/components/ui';
 
 const when = (ms: number) => (ms ? new Date(ms).toLocaleString('en-GB') : '-');
 const tone = (s: string) => (s === 'active' || s === 'paid' ? 'green' : s === 'suspended' || s === 'partial' ? 'orange' : s === 'expired' || s === 'void' || s === 'removed' ? 'grey' : 'red') as 'green';
-
-/** Click-to-copy text. */
-function Copyable({ text, children }: { text: string; children?: React.ReactNode }) {
-  const [ok, setOk] = useState(false);
-  return (<button type="button" title="Copy" className="inline-flex items-center gap-1.5 hover:text-brand-2 text-left" onClick={() => { void navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1200); }}>
-    {children ?? text}{ok ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} className="opacity-50" />}</button>);
-}
 
 export default function CompanyProfile() {
   const { id = '' } = useParams(); const { role } = useAuth(); const admin = role === 'superAdmin' || role === 'admin';
@@ -29,6 +22,8 @@ export default function CompanyProfile() {
   const locs = useLive<any>('app_devices', { order: 'last_seen' }); const tix = useLive<any>('support_tickets', { order: 'last_message_at' });
   const [msg, setMsg] = useState(''); const [keys, setKeys] = useState<Record<string, string>>({});
 
+  useEffect(() => { if (!admin) return; lic.rows.forEach((l: any) => { if (!keys[l.id]) callFn<{ licenseKey: string }>('revealLicenseKey', { licenseId: l.id, silent: true }).then((r) => setKeys((k) => ({ ...k, [l.id]: r.licenseKey }))).catch(() => undefined); }); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lic.rows.map((l: any) => l.id).join(','), admin]);
   const nm = (co?.name ?? '').trim().toLowerCase();
   const myLocs = useMemo(() => (nm ? locs.rows.filter((l: any) => (l.company ?? '').trim().toLowerCase() === nm) : []), [locs.rows, nm]);
   const myTix = useMemo(() => (nm ? tix.rows.filter((t: any) => (t.company ?? '').trim().toLowerCase() === nm) : []), [tix.rows, nm]);
@@ -56,13 +51,13 @@ export default function CompanyProfile() {
     <div className="h-5" />
     <Panel title={`Licences (${lic.rows.length})`}>{lic.rows.length === 0 ? <Empty text="No licence yet. Create one in Licenses." /> : (
       <table className="w-full text-sm"><thead className="text-left text-muted"><tr><th className="py-2">Plan</th><th>Key</th><th>Computers</th><th>Expires</th><th>Status</th></tr></thead><tbody>
-        {lic.rows.map((l: any) => (<tr key={l.id} className="border-t border-line"><td className="py-2 capitalize">{l.plan}</td>
+        {lic.rows.map((l: any) => (<tr key={l.id} className="border-t border-line"><td className="py-2 capitalize"><Link to={`/licenses/${l.id}`} className="text-brand-2 hover:underline">{l.plan}</Link></td>
           <td className="font-mono">{keys[l.id] ? <Copyable text={keys[l.id]} /> : <>••••-{l.keyHint}{admin && <button className="btn btn-ghost !px-2 !py-1 ml-2" onClick={() => void reveal(l)}><KeyRound size={13} className="inline mr-1" />Show key</button>}</>}</td>
           <td>{dev.rows.filter((d: any) => d.licenseId === l.id).length} / {l.maxDevices}</td><td>{l.expiresAt ? dateOf(l.expiresAt) : 'Never'}</td><td><Pill tone={tone(l.status)}>{l.status}</Pill>{l.statusReason && <span className="text-xs text-muted ml-2">{l.statusReason}</span>}</td></tr>))}</tbody></table>)}</Panel>
     <div className="h-5" />
     <Panel title={`Computers (${dev.rows.length})`}>{dev.rows.length === 0 ? <Empty text="No computer has activated yet." /> : (
       <table className="w-full text-sm"><thead className="text-left text-muted"><tr><th className="py-2">Computer</th><th>Windows</th><th>App</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>
-        {dev.rows.map((d: any) => (<tr key={d.id} className="border-t border-line"><td className="py-2"><div className="font-semibold">{d.computerName ?? '-'}</div><div className="text-xs text-muted font-mono"><Copyable text={d.id}>{d.id.slice(0, 14)}…</Copyable></div></td><td>{d.windowsVersion ?? '-'}</td><td>{d.appVersion ?? '-'}</td><td>{when(tsMs(d.firstSeen))}</td><td>{tsMs(d.lastSeen) ? `${ago(tsMs(d.lastSeen))}` : '-'}</td><td><Pill tone={tone(d.status)}>{d.status}</Pill></td></tr>))}</tbody></table>)}</Panel>
+        {dev.rows.map((d: any) => (<tr key={d.id} className="border-t border-line"><td className="py-2"><div className="font-semibold"><Link to={`/devices/${d.id}`} className="text-brand-2 hover:underline">{d.computerName ?? '-'}</Link></div><div className="text-xs text-muted font-mono"><Copyable text={d.id}>{d.id.slice(0, 14)}…</Copyable></div></td><td>{d.windowsVersion ?? '-'}</td><td>{d.appVersion ?? '-'}</td><td>{when(tsMs(d.firstSeen))}</td><td>{tsMs(d.lastSeen) ? `${ago(tsMs(d.lastSeen))}` : '-'}</td><td><Pill tone={tone(d.status)}>{d.status}</Pill></td></tr>))}</tbody></table>)}</Panel>
     <div className="h-5" />
     <Panel title="Location of the software" right={<Link to="/locations" className="text-sm text-brand-2">Open map</Link>}>{myLocs.length === 0 ? <Empty text="No location reported yet (the computer must open the software with internet, and location sharing must be allowed)." /> : myLocs.map((l: any) => (
       <div key={l.id} className="flex items-center justify-between border-t first:border-0 border-line py-2 text-sm"><div><b>{[l.city, l.country].filter(Boolean).join(', ') || 'Unknown place'}</b> <span className="text-muted">· {l.computerName} · seen {tsMs(l.lastSeen) ? ago(tsMs(l.lastSeen)) : '-'}</span>

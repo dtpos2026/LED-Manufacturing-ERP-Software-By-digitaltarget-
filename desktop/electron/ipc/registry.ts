@@ -29,7 +29,7 @@ const num = (v: unknown, m = 'Invalid id') => { if (typeof v !== 'number' || !Nu
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.2.0', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.2.1', developer: 'Digital Target - Software & Technologies' })),
   'auth:status': R(null, ({ db, session }) => ({ needsSetup: auth.needsSetup(db), session })),
   'auth:setup': W(null, (e, p) => { const s = auth.setupOwner(e.db, p); e.setSession(s); return s; }),
   'auth:login': W(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),

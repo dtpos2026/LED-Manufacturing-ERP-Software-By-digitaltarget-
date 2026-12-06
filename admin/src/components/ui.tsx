@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Check, Copy, X } from 'lucide-react';
 
 export const Title = ({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) => (
   <div className="flex items-end justify-between mb-6 fade-up"><div><h2 className="text-[34px] font-extrabold tracking-tight leading-tight">{title}</h2>{sub && <p className="text-lg text-muted mt-0.5">{sub}</p>}<div className="mt-2 h-[3px] w-14 rounded bg-brand-2" /></div>{right}</div>
@@ -18,3 +18,10 @@ export const Empty = ({ text }: { text: string }) => <div className="py-10 text-
 
 /** Kept so older screens compile; everything now runs on Supabase so there is nothing to warn about. */
 export const FunctionsNotice = () => null;
+
+/** Click-to-copy text. */
+export function Copyable({ text, children }: { text: string; children?: ReactNode }) {
+  const [ok, setOk] = useState(false);
+  return (<button type="button" title="Copy" className="inline-flex items-center gap-1.5 hover:text-brand-2 text-left" onClick={() => { void navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1200); }}>
+    {children ?? text}{ok ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} className="opacity-50" />}</button>);
+}

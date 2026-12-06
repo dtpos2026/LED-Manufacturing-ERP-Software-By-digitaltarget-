@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+- Licence profile page: full key always visible and copyable, company, computers, history. Old licences: type the known key once to save it.
+- Computer profile page: online/offline, last seen, licence, company, location, support chats.
+- Online/Offline column in Devices; company profile auto-shows keys.
+
 ## 1.2.0
 - Fix: licence activation failed (server error) - Edge Functions were missing the Buffer import. Software now shows the real server message instead of "check internet".
 - Panel: Company Profile page (everything about a company, copyable), "Show key" for licences, OpenStreetMap map of all computers.
