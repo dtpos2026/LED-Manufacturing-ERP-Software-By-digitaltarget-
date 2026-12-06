@@ -1,12 +1,7 @@
 @echo off
-echo === Licence signing key (do this ONCE, before building the Windows app) ===
-if exist license-private.pem ( echo license-private.pem already exists - keep using it. Nothing to do. & pause & exit /b 0 )
-node supabase\scripts\gen-license-keys.mjs || goto :fail
-echo.
-echo NEXT (2 small steps):
-echo  1) Paste the one line from license-public-key.txt into desktop\cloud.config.json as "licensePublicKey".
-echo  2) In Supabase: Edge Functions - Secrets - add LICENSE_SIGNING_KEY = full text of license-private.pem
-echo Keep license-private.pem safe. Never share it with anyone.
+echo === Licence key setup (once) ===
+call npm run login:supabase || goto :fail
+call npm run setup:licence || goto :fail
 pause
 exit /b 0
 :fail
