@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.6
+- Every theme (purple, blue, green, dark, red, orange) now carries the VIBRANT branding exactly as in v1.2 - logo, name, tagline, layout - recoloured to the theme. The V logo is automatically lightened on dark headers so it never disappears. Already-saved themes pick this up too. My company logo option still replaces it everywhere.
+
 ## 1.3.5
 - Theme branding is exactly as in v1.2 again (VIBRANT V-mark logo, name, tagline, sign-in screen, layout). Switching to My company logo (Settings > Appearance, or per company from the Super Admin Themes page) shows the customer's logo and name in the corner, sign-in and on papers instead.
 

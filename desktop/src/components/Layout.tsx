@@ -16,6 +16,9 @@ import { useBrand } from '@/lib/brand';
 import { useLicense } from '@/lib/license';
 import type { ThemeConfig } from '@dt/contracts';
 
+const lum = (hex: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return 0; const v = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+/** The V-mark is drawn in the theme colour; where that is too close to the header/sidebar colour it is lightened so the logo never disappears. */
+const markColor = (t: ThemeConfig) => { const a = lum(t.primary) + 0.05, b = lum(t.sidebar) + 0.05, ratio = Math.max(a, b) / Math.min(a, b); return ratio >= 3 ? t.primary : `color-mix(in srgb, ${t.primary} 40%, #ffffff)`; };
 /** Brand lock-up. Theme brand (default): exactly as in v1.2 - for names starting with "V" the red V-mark IS the first letter (as in the real VIBRANT logo). "My company": the customer's own logo and name (Settings > Appearance). */
 function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short = false }: { t: ThemeConfig; size?: number; wordmark?: string; stacked?: boolean; short?: boolean }) {
   const br = useBrand();
@@ -35,7 +38,7 @@ function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short 
     <div className={`flex ${stacked ? 'flex-col items-center text-center' : 'items-center'} gap-2.5`}>
       {t.logoUrl ? <img src={t.logoUrl} alt={t.brandName} style={{ height: size }} className="object-contain" /> : !vStyle && <GeoMark size={size} />}
       {!t.logoUrl && <div className="leading-none">
-        <div className="flex items-end">{vStyle && <span className="-mr-[3px] -mb-[3px]"><BrandMark size={size * 0.92} /></span>}
+        <div className="flex items-end">{vStyle && <span className="-mr-[3px] -mb-[3px]"><BrandMark size={size * 0.92} color={markColor(t)} /></span>}
           <span className={`${wordmark} font-black tracking-[.01em] origin-left`} style={{ transform: 'scaleX(.86)', fontStretch: 'condensed' }}>{rest}</span>
           <sup className="text-[11px] ml-[-8px] mb-auto">®</sup></div>
         <div className="text-[13px] mt-1.5 opacity-90 whitespace-nowrap">{short ? t.brandTagline.split('|')[0].trim() : t.brandTagline}</div></div>}

@@ -35,16 +35,16 @@ export const ThemeDocSchema = z.object({
 });
 export type ThemeDoc = z.infer<typeof ThemeDocSchema>;
 
-const base = { mode: 'light' as const, footerText: 'Powered by Digital Target', loginTitle: '', loginSubtitle: '', logoUrl: null, dashboardLayout: 'vibrant-light' as const, brandName: 'DIGITAL TARGET', brandTagline: 'Software & Technologies', headerSlogan: '', brandSource: 'theme' as const };
+const base = { mode: 'light' as const, footerText: 'Powered by Digital Target', loginTitle: '', loginSubtitle: '', logoUrl: null, dashboardLayout: 'vibrant-light' as const, brandName: 'VIBRANT', brandTagline: 'LED Lights | ERP System', headerSlogan: 'Live in innovation', brandSource: 'theme' as const };
 
 export const THEME_PRESETS: Record<Exclude<ThemeConfig['presetId'], 'custom'>, ThemeConfig> = {
-  'dt-purple':           { ...base, presetId: 'dt-purple', primary: '#3C096C', secondary: '#7B2CBF', background: '#F4F2F8', sidebar: '#240046', text: '#1F1B2D', appName: 'LED Bulb Manufacturing ERP', headerSlogan: 'Live in innovation' },
+  'dt-purple':           { ...base, presetId: 'dt-purple', primary: '#3C096C', secondary: '#7B2CBF', background: '#F4F2F8', sidebar: '#240046', text: '#1F1B2D', appName: 'VIBRANT LED Manufacturing & Accounts ERP' },
   'vibrant-red':         { ...base, presetId: 'vibrant-red', primary: '#D90F18', secondary: '#111111', background: '#F3F4F7', sidebar: '#0E0E10', text: '#1A1A1A', appName: 'VIBRANT LED Manufacturing & Accounts ERP', dashboardLayout: 'vibrant-light', brandName: 'VIBRANT', brandTagline: 'LED Lights | ERP System', headerSlogan: 'Live in innovation' },
   'vibrant-orange-dark': { ...base, presetId: 'vibrant-orange-dark', mode: 'dark', primary: '#F57C00', secondary: '#FFB74D', background: '#161616', sidebar: '#0B0B0B', text: '#F5F5F5', appName: 'VIBRANT LED Manufacturing & Accounts ERP', dashboardLayout: 'vibrant-dark', brandName: 'VIBRANT', brandTagline: 'LED Manufacturing & Accounts ERP' },
   'vibrant-orange':      { ...base, presetId: 'vibrant-orange', primary: '#F57C00', secondary: '#111111', background: '#F7F7F8', sidebar: '#12151C', text: '#1A1A1A', appName: 'VIBRANT LED ERP System', dashboardLayout: 'simple', brandName: 'VIBRANT', brandTagline: 'LED Lights' },
-  'corporate-blue':      { ...base, presetId: 'corporate-blue', primary: '#1D4ED8', secondary: '#0EA5E9', background: '#F3F6FB', sidebar: '#0F2A5C', text: '#0F172A', appName: 'Corporate ERP', dashboardLayout: 'vibrant-light' },
-  'emerald-green':       { ...base, presetId: 'emerald-green', primary: '#059669', secondary: '#10B981', background: '#F2F8F5', sidebar: '#064E3B', text: '#0B1F18', appName: 'Emerald ERP', dashboardLayout: 'simple' },
-  'modern-dark':         { ...base, presetId: 'modern-dark', mode: 'dark', primary: '#8B5CF6', secondary: '#22D3EE', background: '#0F1117', sidebar: '#0A0C12', text: '#E5E7EB', appName: 'Modern ERP', dashboardLayout: 'vibrant-dark' },
+  'corporate-blue':      { ...base, presetId: 'corporate-blue', primary: '#1D4ED8', secondary: '#0EA5E9', background: '#F3F6FB', sidebar: '#0F2A5C', text: '#0F172A', appName: 'VIBRANT LED Manufacturing & Accounts ERP', dashboardLayout: 'vibrant-light' },
+  'emerald-green':       { ...base, presetId: 'emerald-green', primary: '#059669', secondary: '#10B981', background: '#F2F8F5', sidebar: '#064E3B', text: '#0B1F18', appName: 'VIBRANT LED Manufacturing & Accounts ERP', dashboardLayout: 'simple' },
+  'modern-dark':         { ...base, presetId: 'modern-dark', mode: 'dark', primary: '#8B5CF6', secondary: '#22D3EE', background: '#0F1117', sidebar: '#0A0C12', text: '#E5E7EB', appName: 'VIBRANT LED Manufacturing & Accounts ERP', dashboardLayout: 'vibrant-dark' },
 };
 
 export const DEFAULT_THEME: ThemeConfig = THEME_PRESETS['dt-purple'];

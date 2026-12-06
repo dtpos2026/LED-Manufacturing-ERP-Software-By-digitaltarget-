@@ -22,7 +22,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const load = () => call<{ themeJson?: string | null }>('settings:get').then((s) => {
       const parsed = s.themeJson ? ThemeConfigSchema.safeParse(JSON.parse(s.themeJson)) : null;
-      if (parsed?.success) set(parsed.data);
+      if (parsed?.success) {   // themes saved before every theme carried the VIBRANT branding: show the VIBRANT lock-up too
+        const d = parsed.data, old = d.brandName === 'DIGITAL TARGET' && d.brandTagline === 'Software & Technologies';
+        set(old ? { ...d, brandName: 'VIBRANT', brandTagline: 'LED Lights | ERP System', headerSlogan: d.headerSlogan || 'Live in innovation' } : d);
+      }
     }).catch(() => undefined);
     void load(); window.addEventListener('dt-theme-changed', load); return () => window.removeEventListener('dt-theme-changed', load);   // Super Admin pushed a new theme
   }, []);
