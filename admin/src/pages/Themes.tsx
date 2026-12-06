@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
-import { COLLECTIONS, DEFAULT_THEME, THEME_PRESETS, ThemeConfigSchema, type ThemeConfig, type ThemeDoc } from '@dt/contracts';
+import { DEFAULT_THEME, THEME_PRESETS, ThemeConfigSchema, type ThemeConfig, type ThemeDoc } from '@dt/contracts';
 import { CheckCircle2, Copy, ImageUp, RefreshCw, RotateCcw, Save } from 'lucide-react';
-import { auth, db } from '@/firebase';
+import { supabase } from '@/supabase';
 import { can, useAuth } from '@/auth';
 import { useLive } from '@/lib/data';
 import { logActivity } from '@/lib/log';
@@ -17,7 +16,7 @@ const COLORS = [['primary', 'Primary'], ['secondary', 'Secondary'], ['background
 export async function publishTheme(companyId: string, config: ThemeConfig, currentVersion: number, companyName = '') {
   const parsed = ThemeConfigSchema.parse(config);
   const next = currentVersion + 1;
-  await setDoc(doc(db, COLLECTIONS.themes, companyId), { companyId, version: next, config: parsed, updatedAt: Date.now(), updatedBy: auth.currentUser!.uid });
+  const { error } = await supabase.from('themes').upsert({ company_id: companyId, version: next, config: parsed }); if (error) throw error;
   await logActivity('theme.updated', { preset: parsed.presetId, layout: parsed.dashboardLayout, version: next, company: companyName }, companyId);
   return next;
 }
@@ -25,7 +24,7 @@ export async function publishTheme(companyId: string, config: ThemeConfig, curre
 export default function Themes() {
   const { role } = useAuth();
   const editable = can.manageThemes(role);
-  const { rows: companies } = useLive<Company>(query(collection(db, COLLECTIONS.companies), orderBy('createdAt', 'desc')));
+  const { rows: companies } = useLive<Company>('companies', { order: 'created_at' });
   const active = useMemo(() => companies.filter((c) => !c.archived), [companies]);
   const [companyId, setCompanyId] = useState('');
   const [saved, setSaved] = useState<ThemeDoc | null | undefined>(undefined);   // undefined = loading
@@ -36,7 +35,9 @@ export default function Themes() {
   useEffect(() => { if (!companyId && active[0]) setCompanyId(active[0].id); }, [active, companyId]);
   useEffect(() => {
     if (!companyId) return; setSaved(undefined); setMsg(null);
-    return onSnapshot(doc(db, COLLECTIONS.themes, companyId), (s) => { const d = s.exists() ? (s.data() as ThemeDoc) : null; setSaved(d); setDraft(d ? ThemeConfigSchema.parse(d.config) : { ...DEFAULT_THEME, appName: active.find((c) => c.id === companyId)?.name ?? DEFAULT_THEME.appName }); }, (e) => setMsg({ ok: false, text: e.message }));
+    const load = async () => { const { data, error } = await supabase.from('themes').select('version,config').eq('company_id', companyId).maybeSingle(); if (error) return setMsg({ ok: false, text: error.message }); const d = data ? ({ companyId, version: data.version, config: data.config } as unknown as ThemeDoc) : null; setSaved(d); setDraft(d ? ThemeConfigSchema.parse(d.config) : { ...DEFAULT_THEME, appName: active.find((c) => c.id === companyId)?.name ?? DEFAULT_THEME.appName }); };
+    void load(); const ch = supabase.channel(`theme-${companyId}`).on('postgres_changes', { event: '*', schema: 'public', table: 'themes', filter: `company_id=eq.${companyId}` }, () => void load()).subscribe();
+    return () => { void supabase.removeChannel(ch); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
 
@@ -48,7 +49,7 @@ export default function Themes() {
   const save = async () => {
     setBusy(true); setMsg(null);
     try { const v = await publishTheme(companyId, draft, saved?.version ?? 0, company?.name); setMsg({ ok: true, text: `Theme published (version ${v}). The company's Windows app will update live.` }); }
-    catch (e) { const m = (e as Error).message; setMsg({ ok: false, text: m.includes('permission') ? 'Not saved: you lack permission, or this theme was changed by someone else. Reload and try again.' : m }); }
+    catch (e) { const m = (e as Error).message; setMsg({ ok: false, text: m.includes('row-level') ? 'Not saved: you lack permission, or this theme was changed by someone else. Reload and try again.' : m }); }
     finally { setBusy(false); }
   };
   const upload = (f?: File) => {
@@ -56,7 +57,7 @@ export default function Themes() {
     if (f.size > 200_000) return setMsg({ ok: false, text: 'Logo must be under 200 KB.' });
     const r = new FileReader(); r.onload = () => patch({ logoUrl: String(r.result) }); r.readAsDataURL(f);
   };
-  const dup = (id: string) => { if (!id) return; onSnapshot(doc(db, COLLECTIONS.themes, id), (s) => { if (s.exists()) setDraft({ ...ThemeConfigSchema.parse((s.data() as ThemeDoc).config), presetId: 'custom' }); }, () => undefined); };
+  const dup = (id: string) => { if (!id) return; void supabase.from('themes').select('config').eq('company_id', id).maybeSingle().then(({ data }) => { if (data) setDraft({ ...ThemeConfigSchema.parse(data.config), presetId: 'custom' }); }); };
 
   if (active.length === 0) return (<><Title title="Themes & Branding" sub="Independent branding for every company." /><div className="card"><Empty text="Create a company first (Companies > Add Company), then design its theme here." /></div></>);
   return (<>

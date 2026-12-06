@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { collection, doc, getDoc, query, setDoc } from 'firebase/firestore';
-import { COLLECTIONS, CORE_MODULES, ERP_MODULES } from '@dt/contracts';
-import { db } from '@/firebase';
+import { CORE_MODULES, ERP_MODULES } from '@dt/contracts';
+import { supabase } from '@/supabase';
 import { useAuth } from '@/auth';
 import { useLive } from '@/lib/data';
 import { logActivity } from '@/lib/log';
@@ -11,12 +10,12 @@ interface Co { id: string; name: string }
 const LABEL = (m: string) => m.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
 export default function Modules() {
   const { role } = useAuth(); const admin = role === 'superAdmin' || role === 'admin';
-  const cos = useLive<Co>(query(collection(db, COLLECTIONS.companies)));
+  const cos = useLive<Co>('companies');
   const [cid, setCid] = useState(''); const [on, setOn] = useState<string[]>([]); const [ver, setVer] = useState(0); const [msg, setMsg] = useState('');
-  useEffect(() => { if (!cid) return; void getDoc(doc(db, COLLECTIONS.moduleConfigurations, cid)).then((s) => { setOn(s.exists() ? s.data().enabled : [...ERP_MODULES]); setVer(s.exists() ? s.data().version ?? 0 : 0); setMsg(''); }); }, [cid]);
+  useEffect(() => { if (!cid) return; void supabase.from('module_configs').select('enabled,version').eq('company_id', cid).eq('product_id', 'led-erp').maybeSingle().then(({ data }) => { setOn(data ? data.enabled : [...ERP_MODULES]); setVer(data ? data.version ?? 0 : 0); setMsg(''); }); }, [cid]);
   const toggle = (m: string) => setOn((o) => (o.includes(m) ? o.filter((x) => x !== m) : [...o, m]));
   const save = async () => {
-    try { const enabled = [...new Set([...CORE_MODULES, ...on])]; await setDoc(doc(db, COLLECTIONS.moduleConfigurations, cid), { companyId: cid, productId: 'led-erp', enabled, version: ver + 1 }); setVer(ver + 1); setOn(enabled); await logActivity('modules.updated', { enabled: enabled.length }, cid); setMsg('Saved. The customer\'s app applies this at its next licence check.'); }
+    try { const enabled = [...new Set([...CORE_MODULES, ...on])]; const { error } = await supabase.from('module_configs').upsert({ company_id: cid, product_id: 'led-erp', enabled, version: ver + 1 }); if (error) throw error; setVer(ver + 1); setOn(enabled); await logActivity('modules.updated', { enabled: enabled.length }, cid); setMsg('Saved. The customer\'s app applies this at its next licence check.'); }
     catch (e) { setMsg((e as Error).message.includes('permission') ? 'You do not have permission to do this.' : (e as Error).message); }
   };
   return (<><Title title="Modules" sub="Choose which ERP modules each company may use. Core modules (Dashboard, Settings, Backup) can never be disabled." />

@@ -1,8 +1,5 @@
 import { useMemo, useState } from 'react';
-import { collection, orderBy, query } from 'firebase/firestore';
-import { COLLECTIONS } from '@dt/contracts';
 import { Plus, Printer } from 'lucide-react';
-import { db } from '@/firebase';
 import { useAuth } from '@/auth';
 import { useLive } from '@/lib/data';
 import { callFn, dateOf, money } from '@/lib/fn';
@@ -15,9 +12,9 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export default function Billing() {
   const { role } = useAuth(); const can = role === 'superAdmin' || role === 'billing';
-  const inv = useLive<Inv>(query(collection(db, COLLECTIONS.billing), orderBy('issuedAt', 'desc')));
-  const pay = useLive<Pay>(query(collection(db, COLLECTIONS.payments), orderBy('receivedAt', 'desc')));
-  const cos = useLive<Co>(query(collection(db, COLLECTIONS.companies)));
+  const inv = useLive<Inv>('billing', { order: 'issued_at' });
+  const pay = useLive<Pay>('payments', { order: 'received_at' });
+  const cos = useLive<Co>('companies');
   const name = useMemo(() => Object.fromEntries(cos.rows.map((c) => [c.id, c.name])), [cos.rows]);
   const [form, setForm] = useState<{ companyId: string; description: string; qty: string; rate: string; discount: string } | null>(null);
   const [err, setErr] = useState(''); const [msg, setMsg] = useState('');

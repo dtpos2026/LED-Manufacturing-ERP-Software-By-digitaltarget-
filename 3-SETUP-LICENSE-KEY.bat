@@ -1,16 +1,12 @@
 @echo off
-echo === Licence signing key + Cloud Functions deploy ===
-echo Needs Firebase Blaze plan. Do this BEFORE building the Windows app (script 1).
-if not exist license-private.pem ( node firebase\scripts\gen-license-keys.mjs || goto :fail )
+echo === Licence signing key (do this ONCE, before building the Windows app) ===
+if exist license-private.pem ( echo license-private.pem already exists - keep using it. Nothing to do. & pause & exit /b 0 )
+node supabase\scripts\gen-license-keys.mjs || goto :fail
 echo.
-echo Copy the JSON-ready public key printed above into desktop\cloud.config.json  ("licensePublicKey").
-echo Keep license-private.pem safe. Never share it.
-pause
-call npx firebase login || goto :fail
-call npx firebase functions:secrets:set LICENSE_SIGNING_KEY < license-private.pem || goto :fail
-call npm run build:contracts || goto :fail
-call npm run deploy:functions || goto :fail
-echo DONE.
+echo NEXT (2 small steps):
+echo  1) Paste the one line from license-public-key.txt into desktop\cloud.config.json as "licensePublicKey".
+echo  2) In Supabase: Edge Functions - Secrets - add LICENSE_SIGNING_KEY = full text of license-private.pem
+echo Keep license-private.pem safe. Never share it with anyone.
 pause
 exit /b 0
 :fail

@@ -18,10 +18,11 @@ export function registerIpc(db: Db, opts: Opts): void {
   const cfg: LIC.CloudConfig = cloudConfig;
   // The licence key is stored encrypted with the OS (Windows DPAPI). If encryption is unavailable we refuse to store it rather than keep it in plain text.
   const vault: LIC.Vault = { encrypt: (s) => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this computer.'); return safeStorage.encryptString(s).toString('base64'); }, decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) };
-  const post: LIC.Post = async (fn, data) => {
-    const r = await fetch(`https://${cfg.region}-${cfg.projectId}.cloudfunctions.net/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }), signal: AbortSignal.timeout(15_000) });
-    const j = (await r.json()) as { result?: any; error?: { message: string } }; if (!j.result) throw new Error(j.error?.message ?? 'Licence server error'); return j.result;
+  const callApp = async (fn: string, data: unknown): Promise<any> => {
+    const r = await fetch(`${cfg.supabaseUrl}/functions/v1/app`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn, data }), signal: AbortSignal.timeout(15_000) });
+    const j = (await r.json().catch(() => ({}))) as { result?: any; error?: { message: string } }; if (!j.result) throw new Error(j.error?.message ?? 'Cannot reach Digital Target right now.'); return j.result;
   };
+  const post: LIC.Post = callApp;
   const senv: LIC.SyncEnv = { cfg, vault, post, appVersion: app.getVersion(), computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}` };
   const license = { info: () => LIC.evaluate(db, cfg), activate: (key: string, c: { userId: number | null; username: string }) => LIC.activate(db, senv, key, c), refresh: () => LIC.refresh(db, senv) };
   const env: Env = { db, get session() { return session; }, setSession: (s) => { session = s; }, license } as Env;
@@ -86,10 +87,10 @@ export function registerIpc(db: Db, opts: Opts): void {
 
   // --- Digital Target cloud link (support chat + device location). No ERP data is ever sent. ---
   const stateFile = path.join(path.dirname(opts.dbPath), 'cloud-state.json'); const cst = CL.loadState(stateFile); const saveCst = (x: CL.CloudState) => CL.saveState(stateFile, x);
-  const cc: CL.CloudCfg = { projectId: cfg.projectId }; const cf = fetch as unknown as CL.Fetch;
+  const cf = fetch as unknown as CL.Fetch;
   const dev = (): CL.Dev => ({ computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}`, appVersion: app.getVersion(), company: (db.prepare('SELECT name FROM company_settings WHERE id=1').get() as { name?: string } | undefined)?.name ?? '' });
-  native('support:send', null, (p) => CL.sendMessage(cf, cc, cst, dev(), String(p?.text ?? ''), saveCst));
-  native('support:thread', null, async () => ({ messages: await CL.readThread(cf, cc, cst, saveCst) }));
+  native('support:send', null, (p) => CL.sendMessage(callApp, cst, dev(), String(p?.text ?? ''), saveCst));
+  native('support:thread', null, async () => ({ messages: await CL.readThread(callApp, cst, saveCst) }));
   native('support:clear', null, async () => { cst.clearedAt = Date.now(); saveCst(cst); return true; });   // hides the chat on this computer only
   // Asks once (Windows location permission works the same way); a "No" is respected: only the heartbeat is sent, no location.
   native('cloud:report', null, async (p) => {
@@ -99,7 +100,7 @@ export function registerIpc(db: Db, opts: Opts): void {
     }
     let place: CL.Place = { source: 'none' };
     if (cst.consent) place = typeof p?.lat === 'number' && typeof p?.lng === 'number' ? { lat: p.lat, lng: p.lng, accuracy: typeof p.accuracy === 'number' ? p.accuracy : undefined, source: 'gps' } : await CL.ipPlace(cf);
-    await CL.reportDevice(cf, cc, cst, dev(), place); return { consent: !!cst.consent, source: place.source, city: place.city ?? null };
+    await CL.reportDevice(callApp, cst, dev(), place); return { consent: !!cst.consent, source: place.source, city: place.city ?? null };
   });
   native('cloud:setConsent', null, async (p) => { cst.consent = !!p?.allow; saveCst(cst); return cst.consent; });
   native('cloud:status', null, async () => ({ consent: cst.consent ?? null, deviceId: cst.deviceId.slice(0, 8) }));

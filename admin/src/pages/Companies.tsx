@@ -1,8 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { collection, doc, orderBy, query, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
-import { COLLECTIONS, DEFAULT_THEME, ERP_MODULES } from '@dt/contracts';
+import { DEFAULT_THEME, ERP_MODULES } from '@dt/contracts';
 import { Archive, ArchiveRestore, Pencil, Plus, Search } from 'lucide-react';
-import { db, auth } from '@/firebase';
+import { supabase } from '@/supabase';
 import { can, useAuth } from '@/auth';
 import { useLive, tsMs } from '@/lib/data';
 import { logActivity } from '@/lib/log';
@@ -15,7 +14,7 @@ const PRODUCTS = ['DT Enterprise ERP', 'DT Retail POS', 'DT Restaurant POS'];
 export default function Companies() {
   const { role } = useAuth();
   const editable = can.manageCompanies(role);
-  const { rows, loading, error } = useLive<Company>(query(collection(db, COLLECTIONS.companies), orderBy('createdAt', 'desc')));
+  const { rows, loading, error } = useLive<Company>('companies', { order: 'created_at' });
   const [q, setQ] = useState(''); const [showArchived, setShowArchived] = useState(false);
   const [form, setForm] = useState<{ id?: string; data: typeof blank } | null>(null);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -29,21 +28,21 @@ export default function Companies() {
     if (d.email && !/^\S+@\S+\.\S+$/.test(d.email)) return setErr('Enter a valid email address.');
     setBusy(true);
     try {
-      if (form.id) { await updateDoc(doc(db, COLLECTIONS.companies, form.id), d); await logActivity('company.updated', { name: d.name }, form.id); }
+      const row = { name: d.name, owner: d.owner, phone: d.phone, email: d.email, address: d.address, city: d.city, country: d.country, product_name: d.productName };
+      if (form.id) { const { error } = await supabase.from('companies').update(row).eq('id', form.id); if (error) throw error; await logActivity('company.updated', { name: d.name }, form.id); }
       else {
-        const ref = doc(collection(db, COLLECTIONS.companies)); const id = ref.id; const b = writeBatch(db);
-        b.set(ref, { ...d, companyId: id, archived: false, createdAt: serverTimestamp() });
-        b.set(doc(db, COLLECTIONS.moduleConfigurations, id), { companyId: id, productId: 'led-erp', enabled: [...ERP_MODULES], version: 1 });
-        if (role === 'superAdmin') b.set(doc(db, COLLECTIONS.themes, id), { companyId: id, version: 1, config: { ...DEFAULT_THEME, appName: d.name }, updatedAt: Date.now(), updatedBy: auth.currentUser!.uid });
-        await b.commit(); await logActivity('company.created', { name: d.name }, id);
+        const { data, error } = await supabase.from('companies').insert({ ...row, status: 'active' }).select('id').single(); if (error) throw error; const id = data.id as string;
+        await supabase.from('module_configs').insert({ company_id: id, product_id: 'led-erp', enabled: [...ERP_MODULES], version: 1 });
+        if (role === 'superAdmin') await supabase.from('themes').insert({ company_id: id, version: 1, config: { ...DEFAULT_THEME, appName: d.name } });
+        await logActivity('company.created', { name: d.name }, id);
       }
       setForm(null);
-    } catch (ex) { setErr((ex as Error).message.includes('permission') ? 'You do not have permission to do this.' : (ex as Error).message); }
+    } catch (ex) { setErr((ex as Error).message.includes('row-level') ? 'You do not have permission to do this.' : (ex as Error).message); }
     finally { setBusy(false); }
   };
   const toggleArchive = async (c: Company) => {
     if (!c.archived && !confirm(`Archive "${c.name}"? Its licences and data are kept; it just leaves the active list.`)) return;
-    await updateDoc(doc(db, COLLECTIONS.companies, c.id), { archived: !c.archived }); await logActivity(c.archived ? 'company.restored' : 'company.archived', { name: c.name }, c.id);
+    await supabase.from('companies').update({ status: c.archived ? 'active' : 'archived' }).eq('id', c.id); await logActivity(c.archived ? 'company.restored' : 'company.archived', { name: c.name }, c.id);
   };
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form!, data: { ...form!.data, [k]: e.target.value } });
 

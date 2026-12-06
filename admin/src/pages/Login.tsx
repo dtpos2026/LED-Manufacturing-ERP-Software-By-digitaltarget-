@@ -9,7 +9,7 @@ export default function Login() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true);
     try { await signIn(email.trim(), pw); }
-    catch (ex) { const c = (ex as { code?: string }).code ?? ''; setErr(c.includes('too-many') ? 'Too many attempts. Try again later.' : 'Invalid email or password.'); }
+    catch (ex) { const m = (ex as { message?: string }).message ?? ''; setErr(/rate|too many/i.test(m) ? 'Too many attempts. Try again later.' : 'Invalid email or password.'); }
     finally { setBusy(false); }
   };
   return (

@@ -1,7 +1,4 @@
 import { useMemo, useState } from 'react';
-import { collection, orderBy, query } from 'firebase/firestore';
-import { COLLECTIONS } from '@dt/contracts';
-import { db } from '@/firebase';
 import { useAuth } from '@/auth';
 import { useLive, tsMs } from '@/lib/data';
 import { callFn } from '@/lib/fn';
@@ -11,8 +8,8 @@ interface Dev { id: string; companyId: string; computerName?: string; windowsVer
 interface Co { id: string; name: string }
 export default function Devices() {
   const { role } = useAuth(); const admin = role === 'superAdmin' || role === 'admin';
-  const dev = useLive<Dev>(query(collection(db, COLLECTIONS.devices), orderBy('lastSeen', 'desc')));
-  const cos = useLive<Co>(query(collection(db, COLLECTIONS.companies)));
+  const dev = useLive<Dev>('devices', { order: 'last_seen' });
+  const cos = useLive<Co>('companies');
   const name = useMemo(() => Object.fromEntries(cos.rows.map((c) => [c.id, c.name])), [cos.rows]); const [msg, setMsg] = useState('');
   const set = async (d: Dev, status: 'active' | 'blocked' | 'removed') => {
     const reason = status === 'active' ? undefined : prompt(`Reason for ${status === 'blocked' ? 'blocking' : 'removing'} ${d.computerName ?? 'this device'}?`)?.trim(); if (status !== 'active' && !reason) return;

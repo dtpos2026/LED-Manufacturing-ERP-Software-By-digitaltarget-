@@ -11,7 +11,7 @@ const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 5);
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
 const other = generateKeyPairSync('ed25519').privateKey;
-const cfg: L.CloudConfig = { projectId: 'p', region: 'r', productId: 'led-erp', licensePublicKey: pem, syncMinutes: 5 };
+const cfg: L.CloudConfig = { supabaseUrl: 'https://x.supabase.co', productId: 'led-erp', licensePublicKey: pem, syncMinutes: 5 };
 const mk = () => { const db = openDb(':memory:'); migrate(db, path.join(__dirname, '../electron/db/migrations')); return db; };
 const signed = (payload: object, key = privateKey) => { const p = Buffer.from(JSON.stringify(payload)).toString('base64url'); return { payload: p, signature: sign(null, Buffer.from(p), key).toString('base64url') }; };
 const payload = (db: ReturnType<typeof mk>, over: Record<string, unknown> = {}) => ({ licenseKeyRef: 'x', companyId: 'c1', productId: 'led-erp', deviceId: L.deviceId(db), plan: 'annual', status: 'active', expiresAt: NOW + 30 * DAY, modules: ['dashboard', 'settings', 'backup', 'sales'], themeVersion: 1, issuedAt: NOW, validUntil: NOW + 14 * DAY, ...over });

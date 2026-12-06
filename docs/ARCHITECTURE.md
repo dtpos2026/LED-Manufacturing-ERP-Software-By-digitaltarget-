@@ -4,10 +4,9 @@ Developed by **Digital Target - Software & Technologies**. Brand colour `#3C096C
 ## Monorepo layout
 ```
 desktop/             Windows ERP (Electron + React + node:sqlite)      <- Phases 1-8 below
-admin/               DT Super Admin web panel (React + Firebase)       <- Super Admin phases A-E
-functions/           Firebase Cloud Functions (license verify, signing, theme/module push)
+admin/               DT Super Admin web panel (React + Supabase)       <- Super Admin phases A-E
+supabase/            schema.sql + Edge Functions (licence verify, signing, staff actions)
 packages/contracts/  @dt/contracts: shared Zod schemas (theme, modules, license, collections)
-firebase/            firestore.rules, indexes, hosting config, deploy docs
 ```
 **Theming is dynamic per company.** The ERP is branded Digital Target Purple (#3C096C) by default, but every
 colour comes from CSS variables fed by a `ThemeConfig`. The approved VIBRANT red / orange-black designs are
@@ -18,10 +17,10 @@ Offline: last cached theme is used; it re-syncs on reconnect.
 
 **Licensing without leaking secrets.** Cloud Functions verify the key and return an Ed25519-signed,
 time-limited payload (14-day offline grace). The app embeds only the public key. No service-account
-credentials or Firebase admin keys are ever bundled. Module permissions are enforced in the ERP main process
+credentials or Supabase service keys are ever bundled. Module permissions are enforced in the ERP main process
 (IPC handlers reject disabled modules), not only hidden in the UI.
 
-**Safe integration.** The ERP must work with no Firebase config (a local dev licence mode). Firebase project
+**Safe integration.** The ERP must work with no cloud config (a local dev licence mode). Supabase project
 values are supplied by the owner later via env/config files that are git-ignored.
 
 ## Stack
@@ -71,7 +70,7 @@ Services take a `Db` handle, so they run in unit tests against `:memory:`.
 8. Test hardening, NSIS installer (Windows build runs on Windows or CI; see README)
 
 ## Super Admin phases
-A. Firebase config, Auth + custom-claim roles, Firestore rules, admin shell (purple, light/dark)
+A. Supabase config, Auth + admins table roles, RLS, admin shell (purple, light/dark)
 B. Companies, software products, modules, licences (Cloud Functions: generate/renew/suspend/revoke)
 C. Devices + verification endpoint + signed offline licence; Themes & Branding with live preview
 D. Desktop integration: licence gate, device registration, theme/module sync, offline cache, last-seen

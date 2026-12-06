@@ -5,34 +5,38 @@ import { openDb, migrate } from '../electron/db/database';
 import { SYSTEM } from '../electron/services/core';
 import { registry } from '../electron/ipc/registry';
 
-const cfg = { projectId: 'demo' };
 const dev = { computerName: 'PC1', windowsVersion: 'Windows 11', appVersion: '1.0.0', company: 'Noor LED' };
-const mk = (replies: Array<{ ok?: boolean; status?: number; body?: unknown }> = []) => { const calls: { url: string; body?: any }[] = []; const f: CL.Fetch = async (url, init) => { calls.push({ url, body: init?.body ? JSON.parse(init.body) : undefined }); const r = replies.shift() ?? {}; return { ok: r.ok ?? true, status: r.status ?? 200, json: async () => r.body ?? {} }; }; return { f, calls }; };
+const mkPost = (replies: unknown[] = []) => { const calls: { fn: string; data: any }[] = []; const post: CL.Post = async (fn, data) => { calls.push({ fn, data }); return replies.length ? replies.shift() : {}; }; return { post, calls }; };
+const mk = (replies: Array<{ ok?: boolean; status?: number; body?: unknown }> = []) => { const f: CL.Fetch = async () => { const r = replies.shift() ?? { body: {} }; return { ok: r.ok ?? true, status: r.status ?? 200, json: async () => r.body }; }; return { f }; };
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dt-')), 'cloud-state.json');
 
-describe('cloud link (Spark plan)', () => {
+describe('cloud link (Supabase)', () => {
   it('creates a stable 32-hex device id', () => { const f = tmp(); const a = CL.loadState(f), b = CL.loadState(f); expect(a.deviceId).toMatch(/^[0-9a-f]{32}$/); expect(b.deviceId).toBe(a.deviceId); });
-  it('first message opens a ticket then adds the message; server-side timestamps', async () => {
-    const { f, calls } = mk(); const file = tmp(); const st = CL.loadState(file);
-    const id = await CL.sendMessage(f, cfg, st, dev, '  Printer not working  ', (s) => CL.saveState(file, s));
-    expect(id).toMatch(/^[0-9a-f]{32}$/); expect(calls).toHaveLength(2);
-    const t = calls[0].body.writes[0]; expect(t.update.fields.source.stringValue).toBe('app'); expect(t.update.fields.companyId.stringValue).toBe('app'); expect(t.updateTransforms[0]).toEqual({ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' });
-    expect(calls[1].body.writes[0].update.fields.text.stringValue).toBe('Printer not working');
-    await CL.sendMessage(f, cfg, st, dev, 'again', (s) => CL.saveState(file, s)); expect(calls).toHaveLength(3);   // same ticket reused
-    await expect(CL.sendMessage(f, cfg, st, dev, '   ', () => undefined)).rejects.toThrow();
+  it('first message creates the ticket id locally, later messages reuse it', async () => {
+    const { post, calls } = mkPost(); const file = tmp(); const st = CL.loadState(file);
+    const id = await CL.sendMessage(post, st, dev, '  Printer not working  ', (s) => CL.saveState(file, s));
+    expect(id).toMatch(/^[0-9a-f]{32}$/); expect(calls).toHaveLength(1); expect(calls[0].fn).toBe('support.send'); expect(calls[0].data).toMatchObject({ ticketId: id, deviceId: st.deviceId, text: 'Printer not working', company: 'Noor LED' });
+    expect(CL.loadState(file).ticketId).toBe(id);
+    await CL.sendMessage(post, st, dev, 'again', (s) => CL.saveState(file, s)); expect(calls[1].data.ticketId).toBe(id);
+    await expect(CL.sendMessage(post, st, dev, '   ', () => undefined)).rejects.toThrow();
+  });
+  it('a failed send does not keep a ticket id (so the next try starts clean)', async () => {
+    const st: CL.CloudState = { deviceId: 'a'.repeat(32) }; const bad: CL.Post = async () => { throw new Error('offline'); };
+    await expect(CL.sendMessage(bad, st, dev, 'hi', () => undefined)).rejects.toThrow('offline'); expect(st.ticketId).toBeUndefined();
   });
   it('reads staff replies, hides cleared messages and forgets a deleted ticket', async () => {
     const st: CL.CloudState = { deviceId: 'a'.repeat(32), ticketId: 'b'.repeat(32) };
-    const doc = (id: string, from: string, text: string, t: string) => ({ name: `x/${id}`, fields: { from: { stringValue: from }, text: { stringValue: text }, createdAt: { timestampValue: t } } });
-    const body = { documents: [doc('1', 'customer', 'hi', '2026-01-01T10:00:00Z'), doc('2', 'staff', 'hello', '2026-01-01T11:00:00Z')] };
-    expect((await CL.readThread(mk([{ body }]).f, cfg, st, () => undefined)).map((m) => m.from)).toEqual(['customer', 'staff']);
-    st.clearedAt = Date.parse('2026-01-01T10:30:00Z'); expect((await CL.readThread(mk([{ body }]).f, cfg, st, () => undefined)).map((m) => m.text)).toEqual(['hello']);
-    expect(await CL.readThread(mk([{ ok: false, status: 404 }]).f, cfg, st, () => undefined)).toEqual([]); expect(st.ticketId).toBeUndefined();
+    const body = { missing: false, messages: [{ id: '1', from: 'customer', text: 'hi', at: Date.parse('2026-01-01T10:00:00Z') }, { id: '2', from: 'staff', text: 'hello', at: Date.parse('2026-01-01T11:00:00Z') }] };
+    expect((await CL.readThread(mkPost([body]).post, st, () => undefined)).map((m) => m.from)).toEqual(['customer', 'staff']);
+    st.clearedAt = Date.parse('2026-01-01T10:30:00Z'); expect((await CL.readThread(mkPost([body]).post, st, () => undefined)).map((m) => m.text)).toEqual(['hello']);
+    expect(await CL.readThread(mkPost([{ missing: true, messages: [] }]).post, st, () => undefined)).toEqual([]); expect(st.ticketId).toBeUndefined();
   });
-  it('heartbeat sends only whitelisted fields; empty location is omitted', async () => {
-    const { f, calls } = mk(); const st: CL.CloudState = { deviceId: 'c'.repeat(32) };
-    await CL.reportDevice(f, cfg, st, dev, { source: 'none' }); const w = calls[0].body.writes[0].update.fields; expect(Object.keys(w).sort()).toEqual(['appVersion', 'company', 'computerName', 'deviceId', 'source', 'windowsVersion']);
-    await CL.reportDevice(f, cfg, st, dev, { lat: 31.5, lng: 74.3, accuracy: 20, source: 'gps', city: 'Lahore', country: 'Pakistan' }); expect(calls[1].body.writes[0].update.fields.lat.doubleValue).toBe(31.5);
+  it('heartbeat sends only whitelisted fields and the consent flag', async () => {
+    const { post, calls } = mkPost(); const st: CL.CloudState = { deviceId: 'c'.repeat(32) };
+    await CL.reportDevice(post, st, dev, { source: 'none' }); expect(calls[0].fn).toBe('device.report'); expect(calls[0].data.consent).toBe(false); expect(calls[0].data.lat).toBeUndefined();
+    st.consent = true; await CL.reportDevice(post, st, dev, { lat: 31.5, lng: 74.3, accuracy: 20, source: 'gps', city: 'Lahore', country: 'Pakistan' });
+    expect(calls[1].data).toMatchObject({ consent: true, lat: 31.5, lng: 74.3, city: 'Lahore' });
+    expect(Object.keys(calls[1].data).sort()).toEqual(['accuracy', 'appVersion', 'city', 'company', 'computerName', 'consent', 'country', 'deviceId', 'lat', 'lng', 'source', 'windowsVersion']);
   });
   it('IP fallback gives a city-level place, and fails soft when offline', async () => {
     const p = await CL.ipPlace(mk([{ body: { success: true, latitude: 31.5, longitude: 74.3, city: 'Lahore', country: 'Pakistan' } }]).f); expect(p).toMatchObject({ source: 'ip', city: 'Lahore' });

@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { collection, deleteDoc, doc, orderBy, query } from 'firebase/firestore';
-import { COLLECTIONS } from '@dt/contracts';
 import { MapPin } from 'lucide-react';
-import { db } from '@/firebase';
+import { supabase } from '@/supabase';
 import { useAuth } from '@/auth';
 import { useLive, tsMs, ago } from '@/lib/data';
 import { logActivity } from '@/lib/log';
@@ -12,10 +10,10 @@ interface Dev { id: string; computerName?: string; company?: string; windowsVers
 const embed = (lat: number, lng: number, z: number) => { const d = 0.012 * Math.pow(2, 12 - z); return `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d},${lat - d},${lng + d},${lat + d}&layer=mapnik&marker=${lat},${lng}`; };
 export default function Locations() {
   const { role } = useAuth(); const admin = role === 'superAdmin' || role === 'admin';
-  const { rows, error, loading } = useLive<Dev>(query(collection(db, COLLECTIONS.appDevices), orderBy('lastSeen', 'desc')));
+  const { rows, error, loading } = useLive<Dev>('app_devices', { order: 'last_seen' });
   const [sel, setSel] = useState<string>(''); const cur = rows.find((r) => r.id === sel) ?? rows.find((r) => r.lat != null);
   const has = (d?: Dev): d is Dev & { lat: number; lng: number } => !!d && typeof d.lat === 'number' && typeof d.lng === 'number';
-  const del = async (d: Dev) => { if (!confirm(`Remove ${d.computerName ?? 'this computer'} from the list? It will appear again the next time it opens the software.`)) return; await deleteDoc(doc(db, COLLECTIONS.appDevices, d.id)); await logActivity('device.location.removed', { computer: d.computerName }); };
+  const del = async (d: Dev) => { if (!confirm(`Remove ${d.computerName ?? 'this computer'} from the list? It will appear again the next time it opens the software.`)) return; await supabase.from('app_devices').delete().eq('device_id', d.id); await logActivity('device.location.removed', { computer: d.computerName }); };
   return (<><Title title="Locations" sub="Where the Windows software is running. GPS is shown as exact; otherwise the city is found from the internet address (approximate)." />
     <div className="grid grid-cols-5 gap-5">
       <div className="card col-span-2 overflow-hidden fade-up">{error ? <Empty text={error} /> : loading ? <Empty text="Loading…" /> : rows.length === 0 ? <Empty text="No computer has reported yet. It appears after the software is opened once with internet." /> : rows.map((d) => (

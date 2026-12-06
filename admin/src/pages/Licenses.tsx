@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
-import { collection, orderBy, query } from 'firebase/firestore';
-import { COLLECTIONS, LICENSE_PLANS } from '@dt/contracts';
+import { LICENSE_PLANS } from '@dt/contracts';
 import { Copy, KeyRound, Plus } from 'lucide-react';
-import { db } from '@/firebase';
 import { useAuth } from '@/auth';
 import { useLive } from '@/lib/data';
 import { callFn, dateOf } from '@/lib/fn';
@@ -14,8 +12,8 @@ const tone = (s: string) => (s === 'active' ? 'green' : s === 'suspended' ? 'ora
 
 export default function Licenses() {
   const { role } = useAuth(); const admin = role === 'superAdmin' || role === 'admin'; const billing = admin || role === 'billing';
-  const lic = useLive<Lic>(query(collection(db, COLLECTIONS.licenses), orderBy('createdAt', 'desc')));
-  const cos = useLive<Co>(query(collection(db, COLLECTIONS.companies)));
+  const lic = useLive<Lic>('licenses', { order: 'created_at' });
+  const cos = useLive<Co>('companies');
   const name = useMemo(() => Object.fromEntries(cos.rows.map((c) => [c.id, c.name])), [cos.rows]);
   const [gen, setGen] = useState({ companyId: '', plan: 'annual', maxDevices: 1, days: '' }); const [open, setOpen] = useState(false);
   const [key, setKey] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');

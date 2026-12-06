@@ -4,7 +4,7 @@ import type { Db } from '../db/database';
 import { AppError, Ctx, all, one, run, audit } from './core';
 
 /** Cloud settings. With no public key configured the build is a development/standalone build and no licence is enforced. */
-export interface CloudConfig { projectId: string; region: string; productId: string; licensePublicKey: string; syncMinutes: number }
+export interface CloudConfig { supabaseUrl: string; productId: string; licensePublicKey: string; syncMinutes: number }
 export const enforced = (c: CloudConfig) => c.licensePublicKey.trim().length > 0;
 
 export type LicenseState = 'disabled' | 'unlicensed' | 'active' | 'expired' | 'suspended' | 'revoked' | 'blocked' | 'offline-expired' | 'clock';

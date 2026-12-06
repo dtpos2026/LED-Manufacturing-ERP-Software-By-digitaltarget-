@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, limit, orderBy, query } from 'firebase/firestore';
-import { COLLECTIONS, THEME_PRESETS, type ThemeConfig } from '@dt/contracts';
+import { THEME_PRESETS, type ThemeConfig } from '@dt/contracts';
 import { Building2, KeyRound, Monitor, Clock, History, Palette, RefreshCw, CheckCircle2, ArrowRight, Check } from 'lucide-react';
-import { db } from '@/firebase';
 import { can, useAuth } from '@/auth';
 import { useLive, tsMs, ago } from '@/lib/data';
 import { Empty, Panel, Pill, Title } from '@/components/ui';
@@ -27,11 +25,11 @@ function Stat({ label, value, icon: Icon, tone, i }: { label: string; value: num
 
 export default function Dashboard() {
   const { role } = useAuth();
-  const companies = useLive<Company>(query(collection(db, COLLECTIONS.companies)));
-  const licenses = useLive<Lic>(query(collection(db, COLLECTIONS.licenses)));
-  const devices = useLive<Dev>(query(collection(db, COLLECTIONS.devices)));
-  const themes = useLive<ThemeRow>(query(collection(db, COLLECTIONS.themes)));
-  const logs = useLive<Log>(can.viewLogs(role) ? query(collection(db, COLLECTIONS.activityLogs), orderBy('createdAt', 'desc'), limit(5)) : null);
+  const companies = useLive<Company>('companies');
+  const licenses = useLive<Lic>('licenses');
+  const devices = useLive<Dev>('devices');
+  const themes = useLive<ThemeRow>('themes');
+  const logs = useLive<Log>('activity_logs', { order: 'created_at', limit: 5, enabled: can.viewLogs(role) });
 
   const active = companies.rows.filter((c) => !c.archived);
   const soon = licenses.rows.filter((l) => l.status === 'active' && l.expiresAt && l.expiresAt - Date.now() < 30 * 864e5 && l.expiresAt > Date.now()).length;

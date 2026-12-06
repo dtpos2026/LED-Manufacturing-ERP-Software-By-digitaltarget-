@@ -1,6 +1,5 @@
 {
-  "projectId": "led-manufacturing-erp-dt",
-  "region": "asia-south1",
+  "supabaseUrl": "https://uxudgunabtlugubnswkj.supabase.co",
   "productId": "led-erp",
   "licensePublicKey": "",
   "syncMinutes": 5

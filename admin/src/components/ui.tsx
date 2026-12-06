@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Info, X } from 'lucide-react';
-import { functionsEnabled } from '@/lib/fn';
+import { X } from 'lucide-react';
 
 export const Title = ({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) => (
   <div className="flex items-end justify-between mb-6 fade-up"><div><h2 className="text-[34px] font-extrabold tracking-tight leading-tight">{title}</h2>{sub && <p className="text-lg text-muted mt-0.5">{sub}</p>}<div className="mt-2 h-[3px] w-14 rounded bg-brand-2" /></div>{right}</div>
@@ -17,5 +16,5 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 export const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (<label className="block text-sm font-medium">{label}<div className="mt-1">{children}</div>{hint && <div className="text-xs text-muted mt-1">{hint}</div>}</label>);
 export const Empty = ({ text }: { text: string }) => <div className="py-10 text-center text-muted text-sm">{text}</div>;
 
-/** Shown on screens whose actions run in Cloud Functions while the project is on the free Spark plan. */
-export const FunctionsNotice = () => (functionsEnabled ? null : <div className="card p-4 mb-5 flex gap-3 text-sm fade-up"><Info size={18} className="text-brand-2 shrink-0 mt-0.5" /><div><b>View only on the free (Spark) plan.</b> Generating, renewing or suspending licences, devices, invoices and staff roles run in Cloud Functions, which need the Blaze plan. Everything else in the panel works.</div></div>);
+/** Kept so older screens compile; everything now runs on Supabase so there is nothing to warn about. */
+export const FunctionsNotice = () => null;

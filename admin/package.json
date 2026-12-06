@@ -9,12 +9,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "prebuild": "node ../scripts/ensure-deps.mjs . && npm run build -w @dt/contracts",
-    "login": "firebase login",
-    "deploy": "npm run build && firebase deploy --only firestore:rules,firestore:indexes,hosting"
+    "deploy": "npm run build"
   },
   "dependencies": {
     "@dt/contracts": "*",
-    "firebase": "^13.4.0",
+    "@supabase/supabase-js": "^2.58.0",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -26,7 +25,6 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "firebase-tools": "^15.38.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
