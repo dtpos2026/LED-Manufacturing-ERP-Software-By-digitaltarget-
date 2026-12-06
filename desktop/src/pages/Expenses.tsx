@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -14,7 +14,7 @@ export default function Expenses() {
     <div className="grid grid-cols-3 gap-4 mb-4"><Stat label="Total expenses (period)" value={'PKR ' + rs(live.reduce((s, r) => s + r.amount, 0))} /><Stat label="Entries" value={live.length} /><Stat label="Largest category" value={by[0] ? `${by[0][0]}` : '—'} /></div>
     <Toolbar><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><Btn kind="primary" onClick={() => setForm(true)}><Plus size={16} />New expense</Btn></Toolbar>
     <Table<Ex> rows={q.data?.rows ?? []} empty={q.loading ? 'Loading…' : 'No expenses in this period.'} cols={[{ h: 'No.', k: 'expense_no' }, { h: 'Date', r: (r) => longDate(r.expense_date) }, { h: 'Category', r: (r) => r.account_name }, { h: 'Description', r: (r) => r.description ?? '' }, { h: 'Paid by', k: 'payment_method' }, { h: 'Amount (PKR)', right: true, r: (r) => rs(r.amount) }, { h: 'Status', r: (r) => statusChip(r.status) },
-      { h: '', r: (r) => (r.status === 'POSTED' && can('transactions.reverse') ? <Btn sm onClick={() => setRev(r)}>Reverse</Btn> : '') }]} />
+      { h: '', r: (r) => (r.status === 'POSTED' && can('transactions.reverse') ? <span className="flex gap-1"><Btn sm onClick={() => setRev(r)}>Reverse</Btn><DeleteBtn sm kind="expense" id={r.id} onDone={() => q.reload()} /></span> : '') }]} />
     {form && <ExForm accounts={q.data?.accounts ?? []} onClose={() => setForm(false)} onSaved={() => { setForm(false); q.reload(); }} />}
     {rev && <ReasonDialog danger title={`Reverse ${rev.expense_no}`} confirm="Reverse" onClose={() => setRev(null)} onSubmit={async (reason) => { await act('expenses:reverse', { id: rev.id, reason }, 'Expense reversed'); setRev(null); q.reload(); }} />}</>);
 }

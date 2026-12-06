@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -56,7 +56,7 @@ function RunForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => voi
 
 function RunView({ id, onClose }: { id: number; onClose: () => void }) {
   const q = useQuery<any>('production:get', { id }); const { act } = useAct(); const { can } = useAuth(); const [rev, setRev] = useState(false); const o = q.data;
-  return <Modal wide title={o ? `${o.order_no} · Batch ${o.batch_no}` : 'Production'} onClose={onClose} footer={o?.status === 'COMPLETED' && can('transactions.reverse') ? <Btn kind="danger" onClick={() => setRev(true)}>Reverse production</Btn> : undefined}>
+  return <Modal wide title={o ? `${o.order_no} · Batch ${o.batch_no}` : 'Production'} onClose={onClose} footer={o?.status === 'COMPLETED' && can('transactions.reverse') ? <><DeleteBtn kind="production" id={id} onDone={onClose} /><Btn kind="danger" onClick={() => setRev(true)}>Reverse production</Btn></> : undefined}>
     {o && <><div className="grid grid-cols-4 gap-3 text-sm mb-4"><div><div className="text-muted">Product</div><b>{o.product_name}</b></div><div><div className="text-muted">Quantity</div><b>{qty(o.qty_produced)}</b></div><div><div className="text-muted">Warranty / expiry printed</div><b>{o.warranty_expiry_date ? longDate(o.warranty_expiry_date) : '—'}</b></div><div><div className="text-muted">Status</div>{statusChip(o.status)}</div></div>
       <Table dense rows={o.consumption} cols={[{ h: 'Material', r: (c: any) => c.name }, { h: 'Required', right: true, r: (c: any) => qty(c.required_qty) }, { h: 'Used', right: true, r: (c: any) => qty(c.actual_qty) }, { h: 'Wastage', right: true, r: (c: any) => qty(c.wastage_qty) }, { h: 'Unit cost', right: true, r: (c: any) => rs(c.unit_cost) }, { h: 'Amount', right: true, r: (c: any) => rs(c.amount) }]} />
       <div className="grid grid-cols-3 gap-3 mt-4 text-sm">{[['Raw material', o.raw_material_cost], ['Misc material', o.misc_material_cost], ['Labour', o.labour_cost], ['Freight', o.freight_cost], ['Overhead / other', o.other_cost], ['Wastage (expensed)', o.wastage_cost], ['Total cost of good output', o.total_cost], ['Cost per bulb', o.unit_cost]].map(([l, v]) => <div key={l as string} className="card px-3 py-2 flex justify-between"><span className="text-muted">{l}</span><b>{rs(v as number)}</b></div>)}</div></>}

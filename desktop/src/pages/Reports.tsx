@@ -41,14 +41,14 @@ export default function Reports() {
 }
 const Line = ({ l, v, b, red }: { l: string; v: number; b?: boolean; red?: boolean }) => <div className={`flex justify-between py-1.5 border-b border-line text-sm ${b ? 'font-extrabold text-base' : ''} ${red && v < 0 ? 'text-red-600' : ''}`}><span>{l}</span><span className="tabular-nums">{rs(v)}</span></div>;
 function PL({ d }: { d?: any }) {
-  if (!d) return null;
+  if (!d || !Array.isArray(d.revenue)) return <div className="text-muted">Loading…</div>;   // d can still be the previous report's rows for a moment
   return <div className="card p-6 max-w-2xl"><div className="font-bold mb-1">Revenue</div>{d.revenue.map((r: any) => <Line key={r.code} l={r.name} v={r.amount} />)}<Line b l="Net sales" v={d.netSales} />
     <div className="font-bold mt-4 mb-1">Cost of sales</div>{d.costOfSales.map((r: any) => <Line key={r.code} l={r.name} v={r.amount} />)}<Line b l="Gross profit" v={d.grossProfit} red />
     <div className="font-bold mt-4 mb-1">Operating expenses</div>{d.expenses.map((r: any) => <Line key={r.code} l={r.name} v={r.amount} />)}<Line b l="Total expenses" v={d.totalExpenses} />
     <div className="mt-3 pt-2 border-t-2 border-ink"><Line b red l="Net profit / (loss)" v={d.netProfit} /></div></div>;
 }
 function BS({ d }: { d?: any }) {
-  if (!d) return null; const sec = (t: string, a: any[]) => <><div className="font-bold mt-3 mb-1">{t}</div>{a.map((r) => <Line key={r.code} l={r.name} v={r.amount} />)}</>;
+  if (!d || !Array.isArray(d.assets)) return <div className="text-muted">Loading…</div>; const sec = (t: string, a: any[]) => <><div className="font-bold mt-3 mb-1">{t}</div>{a.map((r) => <Line key={r.code} l={r.name} v={r.amount} />)}</>;
   return <div className="grid grid-cols-2 gap-6"><div className="card p-6">{sec('Assets', d.assets)}<Line b l="Total assets" v={d.totalAssets} /></div>
     <div className="card p-6">{sec('Liabilities', d.liabilities)}<Line b l="Total liabilities" v={d.totalLiabilities} />{sec('Equity', d.equity)}<Line l="Current period earnings" v={d.currentEarnings} /><Line b l="Total equity" v={d.totalEquity} />
       <div className={`mt-3 text-sm font-bold ${d.balanced ? 'text-emerald-600' : 'text-red-600'}`}>{d.balanced ? '✓ Assets = Liabilities + Equity' : '✗ Not balanced'}</div></div></div>;

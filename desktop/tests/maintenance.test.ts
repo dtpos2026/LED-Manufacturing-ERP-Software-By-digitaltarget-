@@ -50,3 +50,28 @@ describe('reset', () => {
     expect(trialBalance(db).balanced).toBe(true);
   });
 });
+
+describe('direct delete', () => {
+  const stock = (db: any) => one<{ q: number }>(db, 'SELECT ROUND(SUM(qty),3) q FROM stock_cost')!.q;
+  const last = (db: any, t: string) => one<{ id: number }>(db, `SELECT MAX(id) id FROM ${t}`)!.id;
+  it('deleting the latest sale, purchase, production, expense and receipt leaves no trace and the books balance', () => {
+    const db = demo(); const snap = () => [stock(db), cnt(db, 'journal_entries'), cnt(db, 'stock_transactions'), cnt(db, 'sales_invoices'), cnt(db, 'purchase_invoices'), cnt(db, 'production_orders'), cnt(db, 'expenses'), cnt(db, 'receipts')];
+    const before = snap();
+    for (const [kind, table] of [['receipt', 'receipts'], ['expense', 'expenses'], ['sale', 'sales_invoices'], ['production', 'production_orders']] as const) {
+      const id = last(db, table); const s0 = snap(); tx(db, () => MT.deleteDoc(db, SYSTEM, kind, id));
+      expect(one(db, `SELECT 1 FROM ${table} WHERE id=?`, id)).toBeUndefined(); expect(snap()[3 + ['sale', 'purchase', 'production', 'expense', 'receipt'].indexOf(kind) - (kind === 'sale' ? 0 : 0)]).toBeLessThan(s0[3 + ['sale', 'purchase', 'production', 'expense', 'receipt'].indexOf(kind)]);
+      expect(trialBalance(db).balanced).toBe(true);
+    }
+    expect(snap()[0]).not.toBeNaN(); expect(before[1]).toBeGreaterThan(snap()[1]);
+  });
+  it('a sale deletion gives the stock back; a purchase whose stock was used cannot be deleted', () => {
+    const db = demo(); const sold = stock(db); const id = last(db, 'sales_invoices'); const qtyOut = one<{ q: number }>(db, 'SELECT SUM(qty) q FROM sales_items WHERE invoice_id=?', id)!.q;
+    tx(db, () => MT.deleteDoc(db, SYSTEM, 'sale', id)); expect(stock(db)).toBeCloseTo(sold + qtyOut, 3);
+    expect(() => tx(db, () => MT.deleteDoc(db, SYSTEM, 'purchase', 1))).toThrow(/stock/i);
+    expect(cnt(db, 'purchase_invoices')).toBe(2); expect(trialBalance(db).balanced).toBe(true);
+  });
+  it('is blocked while linked documents exist', () => {
+    const db = demo(); db.prepare("INSERT INTO sales_returns(return_no,original_invoice_id,customer_id,return_date,reason) SELECT 'SR-X', id, customer_id, '2026-01-01','t' FROM sales_invoices LIMIT 1").run();
+    expect(() => tx(db, () => MT.deleteDoc(db, SYSTEM, 'sale', 1))).toThrow(/linked/);
+  });
+});

@@ -63,6 +63,11 @@ export function registerIpc(db: Db, opts: Opts): void {
     if (r.canceled || !r.filePath) return { canceled: true };
     fs.writeFileSync(r.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })); return { file: r.filePath }; } finally { w.webContents.setZoomFactor(zoom); }
   });
+  native('print:preview', null, async (p) => {
+    const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1);
+    try { const file = path.join(app.getPath('temp'), `${String(p?.name ?? 'preview').replace(/[^\w.-]+/g, '_')}-preview.pdf`); fs.writeFileSync(file, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true }));
+      const err = await shell.openPath(file); if (err) throw new Error('Could not open the preview: ' + err); return true; } finally { w.webContents.setZoomFactor(zoom); }
+  });
   native('print:print', null, async (p) => { const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1); await new Promise<void>((done) => w.webContents.print({ silent: !!p?.silent, printBackground: true, ...(p?.receipt ? { pageSize: { width: 80_000, height: 297_000 }, margins: { marginType: 'none' as const } } : {}) }, () => done())); w.webContents.setZoomFactor(zoom); return true; });
 
   // --- WhatsApp: opens the official WhatsApp Web in its own window. The user scans the QR code once with their phone; the session is kept on this computer. ---

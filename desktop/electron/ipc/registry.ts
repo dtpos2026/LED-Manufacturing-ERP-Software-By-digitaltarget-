@@ -41,13 +41,14 @@ export const registry: Record<string, Entry> = {
   // --- settings ---
   'settings:get': R('', ({ db }) => {
     const row = one<any>(db, 'SELECT name, tagline, address, phone, email, ntn, logo_path logo, currency, terms_en termsEn, terms_ur termsUr, invoice_footer_lang footerLang, backup_reminder_days reminderDays, theme_json themeJson FROM company_settings WHERE id=1')!;
-    const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price')").map((r) => [r.key, r.value]));
-    return { ...row, plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
+    const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price','show_warranty')").map((r) => [r.key, r.value]));
+    return { ...row, showWarranty: m.show_warranty !== '0', plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
   }),
   'settings:saveTheme': W('settings.manage', ({ db }, p) => { const t = ThemeConfigSchema.parse(p); run(db, "UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1", JSON.stringify(t)); return t; }),
   'settings:saveCompany': W('settings.manage', ({ db }, p, c) => {
-    const x = z.object({ name: z.string().trim().min(1), tagline: z.string().max(120).nullish(), address: z.string().max(250).nullish(), phone: z.string().max(40).nullish(), email: z.string().max(80).nullish(), ntn: z.string().max(40).nullish(), logo: z.string().max(450_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Logo must be a PNG, JPG or WEBP image').nullish(), reminderDays: z.number().int().min(1).max(90), footerLang: z.enum(['en', 'ur', 'both']) }).parse(p);
+    const x = z.object({ name: z.string().trim().min(1), tagline: z.string().max(120).nullish(), address: z.string().max(250).nullish(), phone: z.string().max(40).nullish(), email: z.string().max(80).nullish(), ntn: z.string().max(40).nullish(), logo: z.preprocess((v) => (v === '' ? null : v), z.string().max(450_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Logo must be a PNG, JPG or WEBP image').nullish()), showWarranty: z.boolean().optional(), reminderDays: z.number().int().min(1).max(90), footerLang: z.enum(['en', 'ur', 'both']) }).parse(p);
     run(db, "UPDATE company_settings SET name=?, tagline=?, address=?, phone=?, email=?, ntn=?, logo_path=?, backup_reminder_days=?, invoice_footer_lang=?, updated_at=datetime('now') WHERE id=1", x.name, x.tagline ?? null, x.address ?? null, x.phone ?? null, x.email ?? null, x.ntn ?? null, x.logo ?? null, x.reminderDays, x.footerLang);
+    if (x.showWarranty !== undefined) run(db, "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('show_warranty', ?)", x.showWarranty ? '1' : '0');
     audit(db, c, 'settings.company'); return true;
   }),
   /** Terms are stored exactly as typed; Urdu is never auto-translated. Past invoices keep their own snapshot. */
@@ -151,6 +152,7 @@ export const registry: Record<string, Entry> = {
   'closing:list': R('reports.view', ({ db }, p) => MT.listClosings(db, p?.kind)),
   'closing:preview': R('reports.view', ({ db }, p) => { const [from, to] = MT.rangeFor(String(p?.kind), String(p?.date)); return { from, to, ...MT.periodFigures(db, from, to) }; }),
   'closing:close': W('reports.view', ({ db }, p, c) => MT.closePeriod(db, c, String(p?.kind), String(p?.date), p?.note)),
+  'docs:delete': W('transactions.reverse', ({ db }, p, c) => { MT.deleteDoc(db, c, String(p?.kind), num(p?.id)); return true; }),
   'audit:clear': W('users.manage', ({ db }, p, c) => { const why = str(p?.reason, 'Give a reason'); const n = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM audit_logs')!.n; run(db, 'DROP TRIGGER trg_audit_no_delete'); run(db, 'DELETE FROM audit_logs'); run(db, "CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'AUDIT_IMMUTABLE'); END"); audit(db, c, 'audit.cleared', undefined, undefined, { removed: n, reason: why }); return n; }),
   'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),
   'backup:status': R('', ({ db }) => K.backupStatus(db)),

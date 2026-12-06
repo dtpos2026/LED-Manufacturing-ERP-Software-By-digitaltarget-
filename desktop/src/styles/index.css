@@ -99,3 +99,6 @@ a.splash-link:hover { color: #FFD166; }
 @keyframes splashLine { to { width: min(420px, 60vw); } }
 @keyframes splashBar { to { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .splash-bg, .splash-dot, .splash-logo, .splash-title, .splash-line, .splash-sub, .splash-rise, .splash-bar span { animation: none !important; opacity: 1; width: auto; } .splash-dot { display: none; } .splash-line { width: 320px; } .splash-bar span { width: 100%; } }
+
+/* warranty columns can be switched off in Settings → Company */
+.hide-w .wcol { display: none; }

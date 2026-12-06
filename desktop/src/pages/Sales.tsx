@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Plus, Trash2, Banknote, MessageCircle } from 'lucide-react';
 import { openWhatsApp } from '@/lib/whatsapp';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, PrintBar, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, PrintBar, DeleteBtn, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { call } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
+import { useShowWarranty } from '@/lib/prefs';
 
 interface Inv { id: number; invoice_no: string; customer_name: string; invoice_date: string; total: number; paid_amount: number; payment_status: string; status: string }
 interface Bank { id: number; name: string }
@@ -31,6 +32,7 @@ export default function Sales() {
 }
 
 function SaleForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: number) => void }) {
+  const showW = useShowWarranty();
   const custs = useQuery<{ id: number; name: string; balance: number }[]>('customers:list'), prods = useQuery<Prod[]>('items:list', { type: 'FINISHED' }), banks = useQuery<Bank[]>('banks:list'); const { act, busy } = useAct();
   const [f, setF] = useState({ customerId: 0, date: iso(), discount: '', paid: '', method: 'CASH', bankId: 0, notes: '' });
   const [L, setL] = useState([{ productId: 0, qty: '', rate: '', batch: '', expiry: '' }]);
@@ -51,10 +53,10 @@ function SaleForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: num
   return <Modal wide title="New sales invoice" onClose={onClose} footer={<><div className="mr-auto self-center text-sm">Total <b className="text-lg">PKR {rs(total)}</b> · Due <b>PKR {rs(total - toPaisa(f.paid))}</b></div><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !ok} onClick={save}>Create invoice</Btn></>}>
     <div className="grid grid-cols-4 gap-4 mb-4"><Field label="Customer" className="col-span-2"><Sel value={f.customerId || ''} onChange={(e) => setF({ ...f, customerId: Number(e.target.value) })}><option value="">Select customer…</option>{custs.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Sel></Field><Field label="Date"><Inp type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
       <Field label="Previous balance"><Inp readOnly disabled value={rs(custs.data?.find((c) => c.id === f.customerId)?.balance ?? 0)} /></Field></div>
-    <table className="tbl mb-2"><thead><tr><th>Product</th><th className="r" style={{ width: 100 }}>Qty</th><th className="r" style={{ width: 130 }}>Rate (PKR)</th><th style={{ width: 120 }}>Batch</th><th style={{ width: 150 }}>Printed expiry</th><th className="r" style={{ width: 120 }}>Amount</th><th style={{ width: 44 }} /></tr></thead>
+    <table className={`tbl mb-2 ${showW ? '' : 'hide-w'}`}><thead><tr><th>Product</th><th className="r" style={{ width: 100 }}>Qty</th><th className="r" style={{ width: 130 }}>Rate (PKR)</th><th className="wcol" style={{ width: 120 }}>Batch</th><th className="wcol" style={{ width: 150 }}>Printed expiry</th><th className="r" style={{ width: 120 }}>Amount</th><th style={{ width: 44 }} /></tr></thead>
       <tbody>{L.map((l, i) => { const pr = prods.data?.find((p) => p.id === l.productId); return <tr key={i}><td><Sel value={l.productId || ''} onChange={(e) => void pick(i, Number(e.target.value))}><option value="">Select…</option>{prods.data?.map((p) => <option key={p.id} value={p.id}>{p.name} — {qty(p.qty)} in stock</option>)}</Sel></td>
         <td><Inp type="number" min={0} step="any" value={l.qty} style={Number(l.qty) > (pr?.qty ?? Infinity) ? { borderColor: '#DC2626' } : undefined} onChange={(e) => set(i, { qty: e.target.value })} /></td><td><Inp type="number" min={0} step="0.01" value={l.rate} onChange={(e) => set(i, { rate: e.target.value })} /></td>
-        <td><Inp value={l.batch} onChange={(e) => set(i, { batch: e.target.value })} /></td><td><Inp type="date" value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} /></td><td className="r font-semibold">{rs(amt(l))}</td>
+        <td className="wcol"><Inp value={l.batch} onChange={(e) => set(i, { batch: e.target.value })} /></td><td className="wcol"><Inp type="date" value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} /></td><td className="r font-semibold">{rs(amt(l))}</td>
         <td>{L.length > 1 && <Btn sm aria-label="Remove" onClick={() => setL(L.filter((_, k) => k !== i))}><Trash2 size={14} /></Btn>}</td></tr>; })}</tbody></table>
     <Btn sm onClick={() => setL([...L, { productId: 0, qty: '', rate: '', batch: '', expiry: '' }])}><Plus size={14} />Add line</Btn>
     {bad && <div className="text-sm text-red-600 mt-2">Quantity is more than the stock in the Trade warehouse.</div>}
@@ -66,16 +68,17 @@ function SaleForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: num
 
 /** Printable invoice. Terms printed are the snapshot saved with the invoice, so later edits never change old invoices. */
 function InvoiceView({ id, onClose }: { id: number; onClose: () => void }) {
+  const showW = useShowWarranty();
   const q = useQuery<any>('sales:get', { id }); const { act } = useAct(); const { can } = useAuth(); const { theme } = useTheme(); const [rev, setRev] = useState(false); const s = q.data;
   const lang = s?.company?.invoice_footer_lang ?? 'both';
-  return <Modal wide title={s ? `Invoice ${s.invoice_no}` : 'Invoice'} onClose={onClose} footer={s && <>{s.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" className="mr-auto" onClick={() => setRev(true)}>Reverse invoice</Btn>}<Btn onClick={() => void openWhatsApp(s.customer_phone, `Dear ${s.customer_name}, invoice ${s.invoice_no} dated ${longDate(s.invoice_date)}: total Rs ${rs(s.total)}, balance Rs ${rs(s.total - s.paid_amount)}. Thank you - ${s.company?.name}`)}><MessageCircle size={16} />WhatsApp</Btn><PrintBar name={`Invoice-${s.invoice_no}`} /></>}>
+  return <Modal wide title={s ? `Invoice ${s.invoice_no}` : 'Invoice'} onClose={onClose} footer={s && <>{can('transactions.reverse') && <DeleteBtn kind="sale" id={id} onDone={onClose} />}{s.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse invoice</Btn>}<Btn onClick={() => void openWhatsApp(s.customer_phone, `Dear ${s.customer_name}, invoice ${s.invoice_no} dated ${longDate(s.invoice_date)}: total Rs ${rs(s.total)}, balance Rs ${rs(s.total - s.paid_amount)}. Thank you - ${s.company?.name}`)}><MessageCircle size={16} />WhatsApp</Btn><div className="mr-auto" /><PrintBar name={`Invoice-${s.invoice_no}`} /></>}>
     {s && <div className="print-area bg-white text-black p-8 text-[13px]" style={{ minHeight: 500 }}>
       <div className="flex justify-between items-start border-b-2 pb-4" style={{ borderColor: theme.primary }}>
         <div className="flex items-start gap-4">{s.company?.logo_path && <img src={s.company.logo_path} alt="" className="max-h-20 max-w-[160px] object-contain" />}<div><div className="text-2xl font-black" style={{ color: theme.primary }}>{s.company?.name}</div><div className="text-xs">{s.company?.tagline}</div><div className="text-xs mt-1">{s.company?.address} {s.company?.phone && `· ${s.company.phone}`}</div>{s.company?.ntn && <div className="text-xs">NTN: {s.company.ntn}</div>}{s.company?.email && <div className="text-xs">{s.company.email}</div>}</div></div>
         <div className="text-right"><div className="text-xl font-extrabold tracking-wide">SALES INVOICE</div><div className="font-bold">{s.invoice_no}</div><div>{longDate(s.invoice_date)}</div>{s.status === 'REVERSED' && <div className="text-red-600 font-black text-lg">REVERSED</div>}</div></div>
       <div className="my-4"><div className="text-[11px] uppercase text-gray-500">Bill to</div><div className="font-bold text-base">{s.customer_name}</div><div>{s.customer_phone} {s.customer_address}</div></div>
-      <table className="w-full border-collapse"><thead><tr style={{ background: theme.primary, color: '#fff' }}>{['#', 'Description', 'Batch', 'Expiry', 'Qty', 'Rate', 'Amount'].map((h, i) => <th key={h} className={`px-2 py-1.5 ${i > 3 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
-        <tbody>{s.lines.map((l: any, i: number) => <tr key={l.id} className="border-b border-gray-200"><td className="px-2 py-1.5">{i + 1}</td><td className="px-2">{l.name}</td><td className="px-2">{l.batch_no}</td><td className="px-2">{l.printed_expiry_date ? longDate(l.printed_expiry_date) : ''}</td><td className="px-2 text-right">{qty(l.qty)}</td><td className="px-2 text-right">{rs(l.rate)}</td><td className="px-2 text-right">{rs(l.amount)}</td></tr>)}</tbody></table>
+      <table className={`w-full border-collapse ${showW ? '' : 'hide-w'}`}><thead><tr style={{ background: theme.primary, color: '#fff' }}>{['#', 'Description', 'Batch', 'Expiry', 'Qty', 'Rate', 'Amount'].map((h, i) => <th key={h} className={`px-2 py-1.5 ${i > 3 ? 'text-right' : 'text-left'} ${h === 'Batch' || h === 'Expiry' ? 'wcol' : ''}`}>{h}</th>)}</tr></thead>
+        <tbody>{s.lines.map((l: any, i: number) => <tr key={l.id} className="border-b border-gray-200"><td className="px-2 py-1.5">{i + 1}</td><td className="px-2">{l.name}</td><td className="px-2 wcol">{l.batch_no}</td><td className="px-2 wcol">{l.printed_expiry_date ? longDate(l.printed_expiry_date) : ''}</td><td className="px-2 text-right">{qty(l.qty)}</td><td className="px-2 text-right">{rs(l.rate)}</td><td className="px-2 text-right">{rs(l.amount)}</td></tr>)}</tbody></table>
       <div className="flex justify-end mt-3"><div className="w-64 space-y-1"><div className="flex justify-between"><span>Subtotal</span><span>{rs(s.subtotal)}</span></div>{s.discount > 0 && <div className="flex justify-between"><span>Discount</span><span>-{rs(s.discount)}</span></div>}
         <div className="flex justify-between font-extrabold text-base border-t border-black pt-1"><span>Total (PKR)</span><span>{rs(s.total)}</span></div><div className="flex justify-between"><span>Received</span><span>{rs(s.paid_amount)}</span></div><div className="flex justify-between font-bold"><span>Balance due</span><span>{rs(s.total - s.paid_amount)}</span></div></div></div>
       {(s.terms_snapshot_en || s.terms_snapshot_ur) && <div className="mt-6 pt-3 border-t border-gray-300 text-[11px] leading-relaxed"><div className="font-bold mb-1">Terms & Conditions</div>

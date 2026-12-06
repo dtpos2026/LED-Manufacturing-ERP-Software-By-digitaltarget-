@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Printer, FileDown, Search } from 'lucide-react';
+import { X, Printer, FileDown, Search, Eye, Trash2 } from 'lucide-react';
 import { call } from '@/lib/api';
 
 /* ---------- data hooks ---------- */
@@ -97,10 +97,18 @@ export const rs = (paisa: number) => (paisa / 100).toLocaleString('en-PK', { min
 export const qty = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString('en-PK');
 export const useDebounced = <T,>(v: T, ms = 250) => { const [d, set] = useState(v); useEffect(() => { const t = setTimeout(() => set(v), ms); return () => clearTimeout(t); }, [v, ms]); return d; };
 
+/** Deletes a document for good (its stock and accounts effect is undone first). Asks to confirm. */
+export function DeleteBtn({ kind, id, onDone, sm, className }: { kind: string; id: number; onDone: () => void; sm?: boolean; className?: string }) {
+  const { act, busy } = useAct(); const [ask, setAsk] = useState(false);
+  return <><Btn kind="danger" sm={sm} className={className} onClick={() => setAsk(true)}><Trash2 size={sm ? 13 : 16} />Delete</Btn>
+    {ask && <Modal title="Delete permanently?" onClose={() => setAsk(false)} footer={<><Btn onClick={() => setAsk(false)}>Cancel</Btn><Btn kind="danger" disabled={busy} onClick={async () => { const r = await act('docs:delete', { kind, id }, 'Deleted'); setAsk(false); if (r !== undefined) onDone(); }}>Yes, delete</Btn></>}>
+      <p className="text-sm">This removes the record completely. Its stock and accounts entries are undone and removed too, and it cannot be brought back. A line is kept in the audit log.</p></Modal>}</>;
+}
 export function PrintBar({ name, receipt }: { name: string; receipt?: boolean }) {
   const toast = useToast();
   const pdf = async () => { try { const r = await call<{ file?: string; canceled?: boolean }>('print:pdf', { name }); if (r?.file) toast('Saved: ' + r.file); } catch (e) { toast((e as Error).message, 'err'); } };
+  const preview = async () => { try { await call('print:preview', { name }); } catch (e) { toast((e as Error).message, 'err'); } };
   const print = async (silent = false) => { try { await call('print:print', { silent, receipt }); } catch { window.print(); } };
-  return <div className="flex gap-2 no-print"><Btn onClick={() => void print(false)}><Printer size={16} />Print</Btn><Btn onClick={() => void print(true)} title="Sends the invoice straight to your default printer, no dialog"><Printer size={16} />Quick print</Btn><Btn onClick={pdf}><FileDown size={16} />Save PDF</Btn></div>;
+  return <div className="flex gap-2 no-print"><Btn onClick={preview} title="See exactly how the page will print"><Eye size={16} />Preview</Btn><Btn onClick={() => void print(false)}><Printer size={16} />Print</Btn><Btn onClick={() => void print(true)} title="Sends the invoice straight to your default printer, no dialog"><Printer size={16} />Quick print</Btn><Btn onClick={pdf}><FileDown size={16} />Save PDF</Btn></div>;
 }
 export const useMemoRows = <T,>(rows: T[] | undefined, f: (r: T) => boolean) => useMemo(() => (rows ?? []).filter(f), [rows, f]);

@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 
 export function CompanyTab() {
   const q = useQuery<any>('settings:get'); const { act, busy } = useAct(); const [f, setF] = useState<any>(null);
-  useEffect(() => { if (q.data) setF({ name: q.data.name ?? '', tagline: q.data.tagline ?? '', address: q.data.address ?? '', phone: q.data.phone ?? '', email: q.data.email ?? '', ntn: q.data.ntn ?? '', logo: q.data.logo ?? '', reminderDays: q.data.reminderDays ?? 7, footerLang: q.data.footerLang ?? 'both' }); }, [q.data]);
+  useEffect(() => { if (q.data) setF({ name: q.data.name ?? '', tagline: q.data.tagline ?? '', address: q.data.address ?? '', phone: q.data.phone ?? '', email: q.data.email ?? '', ntn: q.data.ntn ?? '', logo: q.data.logo ?? '', reminderDays: q.data.reminderDays ?? 7, footerLang: q.data.footerLang ?? 'both', showWarranty: q.data.showWarranty !== false }); }, [q.data]);
   if (!f) return null; const u = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   const pick = (file?: File) => {   // resized in the browser so the stored logo stays small (max 360px, PNG keeps transparency)
     if (!file) return; const img = new Image(), url = URL.createObjectURL(file);
@@ -21,7 +21,8 @@ export function CompanyTab() {
     <Field label="Address" className="col-span-2"><Inp value={f.address} onChange={u('address')} /></Field><Field label="Email"><Inp value={f.email} onChange={u('email')} /></Field><Field label="NTN / tax number"><Inp value={f.ntn} onChange={u('ntn')} /></Field>
     <Field label="Terms printed on invoices"><Sel value={f.footerLang} onChange={u('footerLang')}><option value="both">English and Urdu</option><option value="en">English only</option><option value="ur">Urdu only</option></Sel></Field>
     <Field label="Backup reminder every (days)"><Inp type="number" min={1} max={90} value={f.reminderDays} onChange={(e) => setF({ ...f, reminderDays: Number(e.target.value) })} /></Field></div>
-    <Btn kind="primary" className="mt-5" disabled={busy || !f.name.trim()} onClick={() => void act('settings:saveCompany', f, 'Company details saved')}>Save</Btn></div>;
+    <label className="flex items-start gap-2 mt-4 text-sm cursor-pointer"><input type="checkbox" className="mt-1" checked={f.showWarranty} onChange={(e) => setF({ ...f, showWarranty: e.target.checked })} /><span><b>Show warranty on invoices</b><br /><span className="text-muted">Batch and warranty-expiry columns on sales invoices, and the Warranty &amp; Replacements menu. Turn off if you do not give warranty.</span></span></label>
+    <Btn kind="primary" className="mt-5" disabled={busy || !f.name.trim()} onClick={async () => { const r = await act('settings:saveCompany', f, 'Company details saved'); if (r !== undefined) window.dispatchEvent(new Event('dt-prefs-changed')); }}>Save</Btn></div>;
 }
 
 export function TermsTab() {

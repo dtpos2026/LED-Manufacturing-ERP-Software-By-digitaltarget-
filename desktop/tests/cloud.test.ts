@@ -59,3 +59,16 @@ describe('POS walk-in customer', () => {
     expect((db.prepare('SELECT code FROM customers WHERE id=?').get(a) as any).code).toBeTruthy();
   });
 });
+
+describe('company settings', () => {
+  it('saves with no logo (empty string), stores the warranty switch', async () => {
+    const { dispatch } = await import('../electron/ipc/registry');
+    const db = openDb(':memory:'); migrate(db, path.join(__dirname, '../electron/db/migrations'));
+    const env: any = { db, session: { userId: null, username: 'o', fullName: 'O', role: 'Owner', permissions: ['settings.manage'] }, setSession() {} };
+    const base = { name: 'Noor LED', logo: '', reminderDays: 7, footerLang: 'both' };
+    expect((await dispatch(env, 'settings:saveCompany', { ...base, showWarranty: false })).ok).toBe(true);
+    expect(((await dispatch(env, 'settings:get', {})) as any).data.showWarranty).toBe(false);
+    expect((await dispatch(env, 'settings:saveCompany', { ...base, showWarranty: true })).ok).toBe(true); expect(((await dispatch(env, 'settings:get', {})) as any).data.showWarranty).toBe(true);
+    expect((await dispatch(env, 'settings:saveCompany', { ...base, logo: 'not-an-image' })).ok).toBe(false);
+  });
+});

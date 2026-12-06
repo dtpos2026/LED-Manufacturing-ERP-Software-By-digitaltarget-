@@ -3,6 +3,8 @@ import { Search, Bell, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
+import { useShowWarranty } from '@/lib/prefs';
+import ErrorBoundary from './ErrorBoundary';
 import { BrandMark, FlowerArt, GeoMark } from './art';
 import { NAV_SIMPLE, NAV_VIBRANT, NAV_VIBRANT_DARK, MODULES, PERM, type NavEntry } from './nav';
 import { AdminChip, DateBlock, Divider, StatusFooter, TimeBlock } from './shell-parts';
@@ -28,8 +30,8 @@ function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short 
 }
 
 function SideNav({ groups: all, variant }: { groups: NavEntry[][]; variant: 'block' | 'pill' }) {
-  let i = 0; const { can } = useAuth(); const { allows } = useLicense();
-  const groups = all.map((g) => g.filter((n) => can(PERM[n.to]) && allows(MODULES.find((m) => m.to === n.to)?.module))).filter((g) => g.length);
+  let i = 0; const { can } = useAuth(); const { allows } = useLicense(); const warranty = useShowWarranty();
+  const groups = all.map((g) => g.filter((n) => (warranty || !/^\/(warranty|replacement)/.test(n.to)) && can(PERM[n.to]) && allows(MODULES.find((m) => m.to === n.to)?.module))).filter((g) => g.length);
   return (
     <nav className="flex-1 overflow-y-auto py-2">
       {groups.map((g, gi) => (
@@ -77,7 +79,7 @@ function VibrantLight({ t }: { t: ThemeConfig }) {
               <Star size={26} className="fill-white text-white shrink-0" /><div className="leading-tight"><div className="text-[13px] font-semibold">{plan.name}</div>{plan.price > 0 && <div className="text-[19px] font-extrabold" style={{ color: '#FFD84D' }}>PKR {Math.round(plan.price / 100).toLocaleString('en-PK')}/-</div>}</div></div>}
           </div>
         </aside>
-        <main className="flex-1 overflow-y-auto px-6 py-3" key={useLocation().pathname}><div className="route-fade h-full"><Outlet /></div></main>
+        <main className="flex-1 overflow-y-auto px-6 py-3" key={useLocation().pathname}><div className="route-fade h-full"><ErrorBoundary><Outlet /></ErrorBoundary></div></main>
       </div>
       <StatusFooter appName={t.appName} footer={t.footerText} />
     </div>
@@ -102,7 +104,7 @@ function VibrantDark({ t }: { t: ThemeConfig }) {
           <SideNav groups={NAV_VIBRANT_DARK} variant="block" />
           <div className="flex justify-center pb-2"><FlowerArt height={118} /></div>
         </aside>
-        <main className="flex-1 overflow-y-auto px-6 py-3" key={useLocation().pathname}><div className="route-fade h-full"><Outlet /></div></main>
+        <main className="flex-1 overflow-y-auto px-6 py-3" key={useLocation().pathname}><div className="route-fade h-full"><ErrorBoundary><Outlet /></ErrorBoundary></div></main>
       </div>
       <StatusFooter appName={t.appName} footer={t.footerText} />
     </div>
@@ -127,7 +129,7 @@ function Simple({ t }: { t: ThemeConfig }) {
             <p className="text-[22px] text-muted -mt-0.5">{home ? `Welcome to ${t.appName}` : t.appName}</p></div>
           <div className="flex items-center gap-6"><DateBlock /><Divider /><TimeBlock /><Divider /><AdminChip /></div>
         </header>
-        <main className="flex-1 overflow-y-auto p-9" key={pathname}><div className="route-fade h-full"><Outlet /></div></main>
+        <main className="flex-1 overflow-y-auto p-9" key={pathname}><div className="route-fade h-full"><ErrorBoundary><Outlet /></ErrorBoundary></div></main>
       </div>
     </div>
   );

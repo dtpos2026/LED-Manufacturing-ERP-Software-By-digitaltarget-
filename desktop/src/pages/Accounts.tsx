@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRange, Stat, ReasonDialog, PrintBar, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, PrintBar, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -66,7 +66,7 @@ function Trial() {
 function Vouchers() {
   const [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso()); const q = useQuery<{ payments: any[]; receipts: any[] }>('vouchers:list', { from, to }); const { can } = useAuth(); const { act } = useAct(); const [rev, setRev] = useState<{ kind: string; id: number } | null>(null);
   const cols = (kind: string) => [{ h: 'Voucher', r: (r: any) => <b>{r.voucher_no}</b> }, { h: 'Date', r: (r: any) => longDate(r.voucher_date) }, { h: kind === 'PAYMENT' ? 'Paid to' : 'Received from', k: 'party' as const }, { h: 'Method', k: 'method' as const }, { h: 'Amount (PKR)', right: true, r: (r: any) => rs(r.amount) }, { h: 'Status', r: (r: any) => statusChip(r.status) },
-    { h: '', r: (r: any) => r.status === 'POSTED' && can('transactions.reverse') ? <Btn sm onClick={() => setRev({ kind, id: r.id })}>Reverse</Btn> : '' }];
+    { h: '', r: (r: any) => r.status === 'POSTED' && can('transactions.reverse') ? <span className="flex gap-1"><Btn sm onClick={() => setRev({ kind, id: r.id })}>Reverse</Btn><DeleteBtn sm kind={kind === 'PAYMENT' ? 'payment' : 'receipt'} id={r.id} onDone={() => q.reload()} /></span> : '' }];
   return <><Toolbar><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /></Toolbar>
     <div className="font-bold mb-2">Payment vouchers (to suppliers)</div><Table dense rows={q.data?.payments ?? []} cols={cols('PAYMENT')} empty="None." />
     <div className="font-bold mb-2 mt-5">Receipt vouchers (from customers)</div><Table dense rows={q.data?.receipts ?? []} cols={cols('RECEIPT')} empty="None." />
