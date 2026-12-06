@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, KeyRound } from 'lucide-react';
 import { useAuth } from '@/auth';
 import { useLive, tsMs, ago, isOnline } from '@/lib/data';
@@ -21,6 +21,8 @@ export default function LicenseProfile() {
   }, [id, admin]);
   const attach = async () => { setMsg(''); try { await callFn('attachLicenseKey', { licenseId: id, licenseKey: typed }); setTyped(''); await load(); setMsg('Key saved. It will always be shown here now.'); } catch (e) { setMsg((e as Error).message); } };
   const act1 = async (fn: string, data: Record<string, unknown>) => { setMsg(''); try { await callFn(fn, { licenseId: id, ...data }); setMsg('Done.'); } catch (e) { setMsg((e as Error).message); } };
+  const nav = useNavigate();
+  const del = async () => { if (!confirm('DELETE this licence permanently?\n\nIts computers are erased too and the software stops working. This cannot be undone.')) return; try { await callFn('deleteLicense', { licenseId: id }); nav('/licenses'); } catch (e) { setMsg((e as Error).message); } };
   const ask = (t: string) => prompt(t)?.trim() || null;
 
   if (lics.loading) return <div className="card"><Empty text="Loading…" /></div>;
@@ -45,6 +47,7 @@ export default function LicenseProfile() {
       {admin && needKey && <div className="mt-5 rounded-lg bg-orange-500/10 p-4 text-sm"><div className="font-semibold mb-1">This licence was made before key viewing existed.</div>Type the key you already have for it (the one the customer used) and save it once. After that it will always show here.
         <div className="flex gap-2 mt-3"><input className="input font-mono" placeholder="LED-XXXX-XXXX-XXXX-XXXX" value={typed} onChange={(e) => setTyped(e.target.value)} /><button className="btn btn-primary" disabled={typed.trim().length < 10} onClick={() => void attach()}>Save key</button></div></div>}
       {admin && <div className="flex gap-2 mt-5 flex-wrap">
+        <button className="btn btn-ghost !text-red-600" onClick={() => void del()}>Delete licence</button>
         {l.status !== 'revoked' && <button className="btn btn-ghost" onClick={() => void act1('renewLicense', {})}>Renew</button>}
         {l.status === 'active' && <button className="btn btn-ghost" onClick={() => { const r = ask('Reason for suspending? (the customer sees it, e.g. Payment pending)'); if (r) void act1('suspendLicense', { reason: r }); }}>Suspend</button>}
         {l.status === 'suspended' && <button className="btn btn-ghost" onClick={() => void act1('reactivateLicense', {})}>Reactivate</button>}

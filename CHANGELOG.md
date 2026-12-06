@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1
+- Panel: permanent Delete for licences, computers (devices) and companies (list and profile pages, with confirmation). Deleting a company erases its licences, computers, invoices and payments, so you can start fresh.
+
 ## 1.3.0
 - Printing: preview, direct print, PDF and PNG for invoices, POS slips and every ledger/report, all with company branding. Black & white option. 80 mm and 58 mm roll paper (5 POS templates each) and A4. New Settings > Printing tab (choose printer, silent print, copies).
 - WhatsApp QR now opens inside the software.

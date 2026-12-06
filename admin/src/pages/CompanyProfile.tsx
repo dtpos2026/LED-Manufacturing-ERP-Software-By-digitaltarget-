@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, KeyRound, MapPin } from 'lucide-react';
 import { ERP_MODULES } from '@dt/contracts';
 import { useAuth } from '@/auth';
@@ -30,6 +30,8 @@ export default function CompanyProfile() {
   const enabled: string[] = mods.rows.find((m: any) => m.productId === 'led-erp')?.enabled ?? [...ERP_MODULES];
   const owed = inv.rows.filter((i: any) => i.status !== 'void').reduce((s: number, i: any) => s + i.total - i.paidAmount, 0);
 
+  const nav = useNavigate();
+  const delCo = async () => { if (!confirm(`DELETE "${co?.name}" permanently?\n\nIts licences, computers, invoices and payments are all erased. The software on its computers stops working. This cannot be undone.`)) return; try { await callFn('deleteCompany', { companyId: id }); nav('/companies'); } catch (e) { setMsg((e as Error).message); } };
   const reveal = async (l: any) => { setMsg(''); try { const r = await callFn<{ licenseKey: string }>('revealLicenseKey', { licenseId: l.id }); setKeys((k) => ({ ...k, [l.id]: r.licenseKey })); } catch (e) { setMsg((e as Error).message); } };
   const summary = () => co ? [`Company: ${co.name}`, `Owner: ${co.owner || '-'}`, `Phone: ${co.phone || '-'}`, `Email: ${co.email || '-'}`, `City: ${co.city || '-'}`, `Address: ${co.address || '-'}`, `Status: ${co.archived ? 'Archived' : 'Active'}`, `Registered: ${dateOf(tsMs(co.createdAt))}`, '',
     `Licences (${lic.rows.length}):`, ...lic.rows.map((l: any) => `  - ${l.plan} | ${l.status}${l.statusReason ? ` (${l.statusReason})` : ''} | devices ${l.maxDevices} | expires ${l.expiresAt ? dateOf(l.expiresAt) : 'never'} | key ••••-${l.keyHint}${keys[l.id] ? ` = ${keys[l.id]}` : ''}`),
@@ -43,7 +45,7 @@ export default function CompanyProfile() {
 
   return (<>
     <div className="flex items-center justify-between mb-5 fade-up"><Link to="/companies" className="btn btn-ghost"><ArrowLeft size={16} />Companies</Link>
-      <button className="btn btn-primary" onClick={() => void navigator.clipboard.writeText(summary())}><Copy size={16} />Copy full summary</button></div>
+      <div className="flex gap-2">{admin && <button className="btn btn-ghost !text-red-600" onClick={() => void delCo()}>Delete company</button>}<button className="btn btn-primary" onClick={() => void navigator.clipboard.writeText(summary())}><Copy size={16} />Copy full summary</button></div></div>
     <div className="card p-6 fade-up"><div className="flex items-center gap-3"><h2 className="text-[30px] font-extrabold leading-tight">{co.name}</h2><Pill tone={co.archived ? 'grey' : 'green'}>{co.archived ? 'Archived' : 'Active'}</Pill></div>
       <div className="text-xs text-muted font-mono mt-1"><Copyable text={co.id} /></div>
       <div className="grid grid-cols-4 gap-5 mt-5">{field('Owner', co.owner)}{field('Phone', co.phone)}{field('Email', co.email)}{field('City', co.city)}{field('Address', co.address)}{field('Country', co.country)}{field('Product', co.productName)}{field('Registered', dateOf(tsMs(co.createdAt)))}</div></div>

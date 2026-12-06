@@ -6,6 +6,7 @@ import { supabase } from '@/supabase';
 import { can, useAuth } from '@/auth';
 import { useLive, tsMs } from '@/lib/data';
 import { logActivity } from '@/lib/log';
+import { callFn } from '@/lib/fn';
 import { Empty, Field, Modal, Pill, Title } from '@/components/ui';
 
 interface Company { id: string; companyId: string; name: string; owner?: string; phone?: string; email?: string; address?: string; city?: string; country?: string; productName?: string; archived: boolean; createdAt?: unknown }
@@ -41,6 +42,7 @@ export default function Companies() {
     } catch (ex) { setErr((ex as Error).message.includes('row-level') ? 'You do not have permission to do this.' : (ex as Error).message); }
     finally { setBusy(false); }
   };
+  const del = async (c: Company) => { if (!confirm(`DELETE "${c.name}" permanently?\n\nIts licences, computers, invoices and payments are all erased. This cannot be undone.`)) return; try { await callFn('deleteCompany', { companyId: c.id }); } catch (e) { alert((e as Error).message); } };
   const toggleArchive = async (c: Company) => {
     if (!c.archived && !confirm(`Archive "${c.name}"? Its licences and data are kept; it just leaves the active list.`)) return;
     await supabase.from('companies').update({ status: c.archived ? 'active' : 'archived' }).eq('id', c.id); await logActivity(c.archived ? 'company.restored' : 'company.archived', { name: c.name }, c.id);
@@ -61,7 +63,8 @@ export default function Companies() {
             <td><div>{c.phone || '-'}</div><div className="text-xs text-muted">{c.email}</div></td><td>{c.city || '-'}</td><td>{c.productName || '-'}</td>
             <td>{tsMs(c.createdAt) ? new Date(tsMs(c.createdAt)).toLocaleDateString('en-GB') : '-'}</td><td><Pill tone={c.archived ? 'grey' : 'green'}>{c.archived ? 'Archived' : 'Active'}</Pill></td>
             <td className="pr-5 text-right whitespace-nowrap">{editable && <><button className="btn btn-ghost !px-2.5 !py-1.5 mr-2" title="Edit" onClick={() => { setErr(''); setForm({ id: c.id, data: { name: c.name, owner: c.owner ?? '', phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '', city: c.city ?? '', country: c.country ?? '', productName: c.productName ?? '' } }); }}><Pencil size={15} /></button>
-              <button className="btn btn-ghost !px-2.5 !py-1.5" title={c.archived ? 'Restore' : 'Archive'} onClick={() => toggleArchive(c)}>{c.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}</button></>}</td></tr>))}</tbody></table>)}
+              <button className="btn btn-ghost !px-2.5 !py-1.5" title={c.archived ? 'Restore' : 'Archive'} onClick={() => toggleArchive(c)}>{c.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}</button>
+              <button className="btn btn-ghost !px-2.5 !py-1.5 !text-red-600" title="Delete permanently" onClick={() => void del(c)}>Delete</button></>}</td></tr>))}</tbody></table>)}
     </div>
     {form && <Modal title={form.id ? 'Edit Company' : 'Add Company'} onClose={() => setForm(null)}>
       <form onSubmit={save} className="grid grid-cols-2 gap-4">

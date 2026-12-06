@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, MapPin } from 'lucide-react';
 import { useAuth } from '@/auth';
 import { useLive, tsMs, ago, isOnline } from '@/lib/data';
@@ -21,6 +21,8 @@ export default function DeviceProfile() {
     const reason = status === 'active' ? undefined : prompt(`Reason for ${status === 'blocked' ? 'blocking' : 'removing'} this computer?`)?.trim(); if (status !== 'active' && !reason) return;
     try { await callFn('setDeviceStatus', { deviceId: id, status, reason }); setMsg('Done.'); } catch (e) { setMsg((e as Error).message); }
   };
+  const nav = useNavigate();
+  const del = async () => { if (!confirm(`DELETE ${d?.computerName ?? 'this computer'} permanently?\n\nIt is erased from the panel and loses access. This cannot be undone.`)) return; try { await callFn('deleteDevice', { deviceId: id }); nav('/devices'); } catch (e) { setMsg((e as Error).message); } };
   const resetPw = async () => { if (!confirm(`Allow ${d?.computerName ?? 'this computer'} to reset its software password?\n\nOn its next internet check the sign-in screen will show "Forgot password?". The customer then sets a new password themselves.`)) return; try { await callFn('resetDevicePassword', { deviceId: id }); setMsg('Password reset approved. The computer gets it within a few minutes (it must be online).'); } catch (e) { setMsg((e as Error).message); } };
   if (devs.loading) return <div className="card"><Empty text="Loading…" /></div>;
   if (!d) return (<><Link to="/devices" className="btn btn-ghost mb-4"><ArrowLeft size={16} />Devices</Link><div className="card"><Empty text="Computer not found." /></div></>);
@@ -40,7 +42,7 @@ export default function DeviceProfile() {
         {f('Windows', d.windowsVersion ?? '-')}{f('App version', d.appVersion ?? '-')}{f('Place', place || 'Not reported')}
         {f('Coordinates', loc?.lat != null ? <Copyable text={`${loc.lat}, ${loc.lng}`} /> : '-')}</div>
       {d.statusReason && <div className="text-sm text-orange-600 mt-3">Reason: {d.statusReason}</div>}
-      {admin && <div className="flex gap-2 mt-5 flex-wrap">{d.status === 'active' ? <button className="btn btn-ghost" onClick={() => void set('blocked')}>Block</button> : <button className="btn btn-ghost" onClick={() => void set('active')}>Allow</button>}{d.status !== 'removed' && <button className="btn btn-ghost !text-red-600" onClick={() => void set('removed')}>Remove</button>}<button className="btn btn-ghost" onClick={() => void resetPw()}>Reset software password</button></div>}
+      {admin && <div className="flex gap-2 mt-5 flex-wrap">{d.status === 'active' ? <button className="btn btn-ghost" onClick={() => void set('blocked')}>Block</button> : <button className="btn btn-ghost" onClick={() => void set('active')}>Allow</button>}{d.status !== 'removed' && <button className="btn btn-ghost !text-red-600" onClick={() => void set('removed')}>Remove</button>}<button className="btn btn-ghost" onClick={() => void resetPw()}>Reset software password</button><button className="btn btn-ghost !text-red-600" onClick={() => void del()}>Delete device</button></div>}
       {tsMs(d.resetAt) > 0 && <div className="text-xs text-muted mt-2">Password reset last approved: {when(tsMs(d.resetAt))}</div>}</div>
     {msg && <div className="card p-3 my-4 text-sm">{msg}</div>}
     <div className="h-5" />

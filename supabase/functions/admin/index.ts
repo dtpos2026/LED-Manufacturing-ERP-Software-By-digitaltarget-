@@ -78,6 +78,28 @@ const A: Record<string, (a: Actor, r: Record<string, any>) => Promise<unknown>> 
     const { data: d } = await db.from('devices').select('company_id').eq('id', id).maybeSingle(); if (!d) throw notFound('Device not found');
     const now = Date.now(); await db.from('devices').update({ reset_at: now }).eq('id', id); await log(a, 'device.passwordReset', 'devices', id, d.company_id, {}); return { resetAt: now };
   },
+  /** Permanent deletes (Super Admin / Admin). Licence -> its computers go too; device -> its row, location and chats; company -> everything of that company. */
+  async deleteLicense(a, r) {
+    need(a, ['superAdmin', 'admin']); const l = await lic(r.licenseId);
+    const { error } = await db.from('licenses').delete().eq('id', l.id); if (error) throw error;
+    await log(a, 'license.delete', 'licenses', l.id, l.company_id, { plan: l.plan, hint: l.key_hint }); return { deleted: true };
+  },
+  async deleteDevice(a, r) {
+    need(a, ['superAdmin', 'admin']); const id = s(r.deviceId, 8, 100, 'deviceId');
+    const { data: d } = await db.from('devices').select('company_id,computer_name').eq('id', id).maybeSingle(); if (!d) throw notFound('Device not found');
+    await db.from('support_tickets').delete().eq('device_id', id); await db.from('app_devices').delete().eq('device_id', id);
+    const { error } = await db.from('devices').delete().eq('id', id); if (error) throw error;
+    await log(a, 'device.delete', 'devices', id, d.company_id, { computer: d.computer_name ?? null }); return { deleted: true };
+  },
+  async deleteCompany(a, r) {
+    need(a, ['superAdmin', 'admin']); const id = uuid(r.companyId, 'companyId');
+    const { data: c } = await db.from('companies').select('id,name').eq('id', id).maybeSingle(); if (!c) throw notFound('Company not found');
+    const { data: ds } = await db.from('devices').select('id').eq('company_id', id); const ids = (ds ?? []).map((x: any) => x.id);
+    if (ids.length) { await db.from('support_tickets').delete().in('device_id', ids); await db.from('app_devices').delete().in('device_id', ids); }
+    await db.from('payments').delete().eq('company_id', id);
+    const { error } = await db.from('companies').delete().eq('id', id); if (error) throw error;
+    await log(a, 'company.delete', 'companies', id, null, { name: c.name }); return { deleted: true };
+  },
   async setMaxDevices(a, r) {
     need(a, ['superAdmin', 'admin']); const l = await lic(r.licenseId), m = int(r.maxDevices, 1, 500, 'maxDevices');
     await db.from('licenses').update({ max_devices: m, updated_at: Date.now() }).eq('id', l.id); await log(a, 'license.maxDevices', 'licenses', l.id, l.company_id, { maxDevices: m }); return { maxDevices: m };
