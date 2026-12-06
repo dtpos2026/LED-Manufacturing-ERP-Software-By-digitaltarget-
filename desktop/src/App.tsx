@@ -4,6 +4,7 @@ import Layout from '@/components/Layout';
 import Dashboard from '@/pages/Dashboard';
 import Settings from '@/pages/Settings';
 import Login from '@/pages/Login';
+import FirstSetup from '@/pages/FirstSetup';
 import Parties from '@/pages/Parties';
 import Items from '@/pages/Items';
 import Warehouses from '@/pages/Warehouses';
@@ -41,6 +42,7 @@ function Gate() {
   if (!ready || !info) return <div className="h-full grid place-items-center text-muted">Loading…</div>;
   if (info.enforced && info.state !== 'active' && !backupOnly) return <LicenseScreen />;
   if (!session) return <Login />;
+  if (session.mustChange) return <FirstSetup />;
   return (
     <HashRouter><Routes><Route element={<Layout />}>
       <Route index element={<Guard to="/"><Dashboard /></Guard>} />

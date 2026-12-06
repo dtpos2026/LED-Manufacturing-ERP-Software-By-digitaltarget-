@@ -4,6 +4,7 @@ import { Btn, Field, Inp, Sel, Modal, ReasonDialog, Table, SearchInput, DateRang
 import { call } from '@/lib/api';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
+import { companyChanged } from '@/lib/company';
 
 export function CompanyTab() {
   const q = useQuery<any>('settings:get'); const { act, busy } = useAct(); const [f, setF] = useState<any>(null);
@@ -22,7 +23,7 @@ export function CompanyTab() {
     <Field label="Terms printed on invoices"><Sel value={f.footerLang} onChange={u('footerLang')}><option value="both">English and Urdu</option><option value="en">English only</option><option value="ur">Urdu only</option></Sel></Field>
     <Field label="Backup reminder every (days)"><Inp type="number" min={1} max={90} value={f.reminderDays} onChange={(e) => setF({ ...f, reminderDays: Number(e.target.value) })} /></Field></div>
     <label className="flex items-start gap-2 mt-4 text-sm cursor-pointer"><input type="checkbox" className="mt-1" checked={f.showWarranty} onChange={(e) => setF({ ...f, showWarranty: e.target.checked })} /><span><b>Show warranty on invoices</b><br /><span className="text-muted">Batch and warranty-expiry columns on sales invoices, and the Warranty &amp; Replacements menu. Turn off if you do not give warranty.</span></span></label>
-    <Btn kind="primary" className="mt-5" disabled={busy || !f.name.trim()} onClick={async () => { const r = await act('settings:saveCompany', f, 'Company details saved'); if (r !== undefined) window.dispatchEvent(new Event('dt-prefs-changed')); }}>Save</Btn></div>;
+    <Btn kind="primary" className="mt-5" disabled={busy || !f.name.trim()} onClick={async () => { const r = await act('settings:saveCompany', f, 'Company details saved'); if (r !== undefined) { window.dispatchEvent(new Event('dt-prefs-changed')); companyChanged(); } }}>Save</Btn></div>;
 }
 
 export function TermsTab() {
@@ -82,12 +83,16 @@ export function AuditTab() {
 }
 
 export function AboutTab() {
-  const { session, signOut } = useAuth(); const [pw, setPw] = useState({ o: '', n: '' }); const { act, busy } = useAct();
+  const { session, signOut, signIn } = useAuth(); const [pn, setPn] = useState({ pw: '', pin: '' }); const [pw, setPw] = useState({ o: '', n: '' }); const { act, busy } = useAct();
   const loc = useQuery<{ consent: boolean | null }>('cloud:status');
   return <div className="max-w-xl space-y-5"><div className="card p-5 flex items-center gap-3"><ShieldCheck className="text-primary" /><div><div className="font-bold">LED Bulb Manufacturing ERP</div><div className="text-sm text-muted">Developed by Digital Target – Software & Technologies · Runs fully offline on this computer.</div></div></div>
     <div className="card p-5 flex items-center gap-3"><MapPin className="text-primary shrink-0" /><div className="flex-1"><div className="font-bold">Share this computer’s location with Digital Target</div><div className="text-sm text-muted">Only the place of this computer is sent (no business data). Used for support and licensing.</div></div>
       <Btn disabled={busy || loc.loading} onClick={async () => { await act('cloud:setConsent', { allow: !loc.data?.consent }, loc.data?.consent ? 'Location sharing is off' : 'Location sharing is on'); loc.reload(); }}>{loc.data?.consent ? 'Turn off' : 'Turn on'}</Btn></div>
     <div className="card p-5 flex items-center gap-3"><div className="flex-1"><div className="font-bold">User guide</div><div className="text-sm text-muted">Every screen explained step by step.</div></div><Btn onClick={() => void act('help:open', { lang: 'en' })}>English</Btn><Btn onClick={() => void act('help:open', { lang: 'ur' })} style={{ fontFamily: "'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif" }}>اردو</Btn></div>
+    <div className="card p-5"><div className="font-bold mb-1">Quick sign-in with a 4-digit PIN</div><p className="text-sm text-muted mb-3">{session?.hasPin ? 'A PIN is set. On this computer you can open the software with just the PIN.' : 'Set a PIN to open the software without typing your username and password every time.'}</p>
+      <div className="grid grid-cols-2 gap-3"><Field label="Your password (to confirm)"><Inp type="password" value={pn.pw} onChange={(e) => setPn({ ...pn, pw: e.target.value })} /></Field><Field label="New 4-digit PIN"><Inp inputMode="numeric" maxLength={4} value={pn.pin} onChange={(e) => setPn({ ...pn, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></Field></div>
+      <div className="flex gap-2 mt-4"><Btn kind="primary" disabled={busy || !pn.pw || pn.pin.length !== 4} onClick={async () => { const r = await act('auth:setPin', { password: pn.pw, pin: pn.pin }, 'PIN saved'); if (r !== undefined) { setPn({ pw: '', pin: '' }); const s = await call<any>('auth:status'); if (s.session) signIn(s.session); } }}>{session?.hasPin ? 'Change PIN' : 'Set PIN'}</Btn>
+        {session?.hasPin && <Btn disabled={busy || !pn.pw} onClick={async () => { const r = await act('auth:setPin', { password: pn.pw }, 'PIN removed'); if (r !== undefined) { setPn({ pw: '', pin: '' }); const s = await call<any>('auth:status'); if (s.session) signIn(s.session); } }}>Remove PIN</Btn>}</div></div>
     <div className="card p-5"><div className="font-bold mb-3">Signed in as {session?.fullName} ({session?.role})</div><div className="grid grid-cols-2 gap-3"><Field label="Current password"><Inp type="password" value={pw.o} onChange={(e) => setPw({ ...pw, o: e.target.value })} /></Field><Field label="New password"><Inp type="password" value={pw.n} onChange={(e) => setPw({ ...pw, n: e.target.value })} /></Field></div>
       <div className="flex gap-2 mt-4"><Btn kind="primary" disabled={busy || !pw.o || pw.n.length < 8} onClick={async () => { const r = await act('auth:changePassword', { oldPassword: pw.o, newPassword: pw.n }, 'Password changed'); if (r !== undefined) setPw({ o: '', n: '' }); }}>Change password</Btn><Btn onClick={() => void signOut()}>Sign out</Btn></div></div></div>;
 }

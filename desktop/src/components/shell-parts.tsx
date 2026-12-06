@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, ChevronDown, UserRound, LogOut } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { call } from '@/lib/api';
 
 export function useNow() {
   const [now, setNow] = useState(new Date());
@@ -42,10 +43,12 @@ export function AdminChip({ tone = 'primary', name }: { tone?: 'primary' | 'dark
 export const Divider = ({ className = '' }: { className?: string }) => <span className={`h-10 w-px bg-current opacity-25 ${className}`} />;
 
 export function StatusFooter({ appName, footer, dark = true }: { appName: string; footer: string; dark?: boolean }) {
+  const [ver, setVer] = useState('');
+  useEffect(() => { void call<{ version: string }>('app:info').then((i) => setVer(i.version)).catch(() => undefined); }, []);
   return (
     <footer className={`h-9 shrink-0 flex items-center justify-between px-5 text-[13px] ${dark ? 'bg-[#0B0B0B] text-white' : 'bg-surface text-muted border-t border-line'}`}>
       <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500 pulse-dot" style={{ animationName: 'none' }} />Database: Local (Offline Mode) &nbsp;|&nbsp; Branch: Main Office</span>
-      <span>{appName} &nbsp; v0.1.0 &nbsp;|&nbsp; {footer}</span>
+      <span>{appName} &nbsp; v{ver || '1'} &nbsp;|&nbsp; {footer}</span>
     </footer>
   );
 }

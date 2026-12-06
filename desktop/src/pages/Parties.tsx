@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PrintBar } from '@/components/PrintBar';
 import { Plus, BookOpen } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
 import { Btn, Field, Inp, Modal, Table, Toolbar, SearchInput, Stat, useQuery, useAct, useDebounced, rs, toPaisa, iso, DateRange, monthStart, statusChip } from '@/components/kit';
@@ -53,8 +54,8 @@ function Ledger({ kind, party, onClose }: { kind: Kind; party: Party; onClose: (
   const q = useQuery<{ opening: number; closing: number; rows: { date: string; entry_no: string; description: string; debit: number; credit: number; balance: number }[] }>(`${kind === 'SUPPLIER' ? 'suppliers' : 'customers'}:ledger`, { id: party.id, from, to });
   const d = q.data;
   return <Modal wide title={`Ledger – ${party.name}`} onClose={onClose}>
-    <Toolbar><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /></Toolbar>
-    <Table dense rows={d?.rows ?? []} empty="No entries in this period." cols={[{ h: 'Date', r: (r) => longDate(r.date) }, { h: 'Entry', k: 'entry_no' }, { h: 'Description', k: 'description' }, { h: 'Debit', right: true, r: (r) => (r.debit ? rs(r.debit) : '') }, { h: 'Credit', right: true, r: (r) => (r.credit ? rs(r.credit) : '') }, { h: 'Balance', right: true, r: (r) => <b>{rs(r.balance)}</b> }]}
-      foot={d && <tr><td colSpan={5} className="px-3 py-2 font-bold">Opening {rs(d.opening)} → Closing</td><td className="px-3 py-2 r font-bold">{rs(d.closing)}</td></tr>} />
+    <Toolbar><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><PrintBar name={`${kind === 'SUPPLIER' ? 'Supplier' : 'Customer'}-ledger-${party.name}`} sub={`${party.name} · ${longDate(from)} to ${longDate(to)}`} /></Toolbar>
+    <div className="print-area"><Table dense rows={d?.rows ?? []} empty="No entries in this period." cols={[{ h: 'Date', r: (r) => longDate(r.date) }, { h: 'Entry', k: 'entry_no' }, { h: 'Description', k: 'description' }, { h: 'Debit', right: true, r: (r) => (r.debit ? rs(r.debit) : '') }, { h: 'Credit', right: true, r: (r) => (r.credit ? rs(r.credit) : '') }, { h: 'Balance', right: true, r: (r) => <b>{rs(r.balance)}</b> }]}
+      foot={d && <tr><td colSpan={5} className="px-3 py-2 font-bold">Opening {rs(d.opening)} → Closing</td><td className="px-3 py-2 r font-bold">{rs(d.closing)}</td></tr>} /></div>
     <p className="text-xs text-muted mt-2">{kind === 'SUPPLIER' ? 'Positive = we owe the supplier.' : 'Positive = the customer owes us.'}</p></Modal>;
 }

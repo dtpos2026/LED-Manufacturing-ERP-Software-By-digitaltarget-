@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db/database';
 import { AppError, Ctx, all, one, run, lastId, audit } from './core';
 
-export interface Session { userId: number; username: string; fullName: string; role: string; permissions: string[] }
+export interface Session { userId: number; username: string; fullName: string; role: string; permissions: string[]; mustChange?: boolean; hasPin?: boolean }
 
 export const hashPassword = (pw: string): string => { const salt = randomBytes(16); return `scrypt$${salt.toString('hex')}$${scryptSync(pw, salt, 64).toString('hex')}`; };
 export function verifyPassword(pw: string, stored: string): boolean {
@@ -24,9 +24,9 @@ export function setupOwner(db: Db, x: { username: string; fullName: string; pass
   return sessionFor(db, id);
 }
 export function sessionFor(db: Db, userId: number): Session {
-  const u = one<any>(db, 'SELECT u.id, u.username, u.full_name, r.name role, u.role_id FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.is_active=1', userId);
+  const u = one<any>(db, 'SELECT u.id, u.username, u.full_name, r.name role, u.role_id, u.must_change, (u.pin_hash IS NOT NULL) has_pin FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.is_active=1', userId);
   if (!u) throw new AppError('NO_USER', 'User not found or disabled');
-  return { userId: u.id, username: u.username, fullName: u.full_name, role: u.role, permissions: all<{ key: string }>(db, 'SELECT p.key FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=?', u.role_id).map((p) => p.key) };
+  return { userId: u.id, username: u.username, fullName: u.full_name, role: u.role, mustChange: !!u.must_change, hasPin: !!u.has_pin, permissions: all<{ key: string }>(db, 'SELECT p.key FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=?', u.role_id).map((p) => p.key) };
 }
 
 const fails = new Map<string, { n: number; until: number }>();
@@ -74,3 +74,48 @@ export function saveRole(db: Db, ctx: Ctx, x: { id?: number; name: string; permi
   for (const k of x.permissions) { const p = one<any>(db, 'SELECT id FROM permissions WHERE key=?', k); if (!p) throw new AppError('PERM', `Unknown permission ${k}`); run(db, 'INSERT INTO role_permissions(role_id,permission_id) VALUES (?,?)', id, p.id); }
   audit(db, ctx, 'role.save', 'roles', id, { permissions: x.permissions.length }); return id;
 }
+
+// ---------------- default account, own login, PIN and approved reset ----------------
+const Pw6 = z.string().min(6, 'Password must be at least 6 characters').max(128);
+const PinRe = /^\d{4}$/;
+
+/** A brand-new installation gets one Owner account, admin / 123. The first sign-in forces the customer to choose their own username and password. */
+export function ensureDefaultOwner(db: Db): void {
+  if (!needsSetup(db)) return;
+  run(db, 'INSERT INTO users(username,full_name,password_hash,role_id,must_change) VALUES (?,?,?,1,1)', 'admin', 'Administrator', hashPassword('123'));
+}
+export const defaultInUse = (db: Db) => !!one(db, 'SELECT 1 FROM users WHERE must_change=1 AND is_active=1');
+
+/** Replaces the default login with the customer's own username, password (and optional PIN). */
+export function completeSetup(db: Db, ctx: Ctx, x: { fullName: string; username: string; password: string; pin?: string }): Session {
+  const u = one<any>(db, 'SELECT * FROM users WHERE id=?', ctx.userId); if (!u || !u.must_change) throw new AppError('NOT_NEEDED', 'Your account is already set up.');
+  if (!x.fullName?.trim()) throw new AppError('NAME', 'Enter your name');
+  const name = Username.parse(x.username), pw = Pw6.parse(x.password);
+  if (pw === '123' || name.toLowerCase() === 'admin' && pw === '123') throw new AppError('WEAK', 'Choose a password different from the default');
+  const dup = one(db, 'SELECT 1 FROM users WHERE username=? AND id<>?', name, u.id); if (dup) throw new AppError('TAKEN', 'This username is already used. Choose another.');
+  if (x.pin && !PinRe.test(x.pin)) throw new AppError('PIN', 'The PIN must be exactly 4 digits');
+  run(db, 'UPDATE users SET username=?, full_name=?, password_hash=?, pin_hash=?, must_change=0 WHERE id=?', name, x.fullName.trim(), hashPassword(pw), x.pin ? hashPassword(x.pin) : null, u.id);
+  audit(db, { userId: u.id, username: name }, 'user.ownLogin', 'users', u.id); return sessionFor(db, u.id);
+}
+export function setPin(db: Db, ctx: Ctx, password: string, pin: string | null): boolean {
+  const u = one<any>(db, 'SELECT * FROM users WHERE id=?', ctx.userId); if (!u || !verifyPassword(password, u.password_hash)) throw new AppError('BAD_LOGIN', 'Your password is incorrect');
+  if (pin !== null && !PinRe.test(pin)) throw new AppError('PIN', 'The PIN must be exactly 4 digits');
+  run(db, 'UPDATE users SET pin_hash=? WHERE id=?', pin === null ? null : hashPassword(pin), u.id); audit(db, ctx, pin === null ? 'user.pinRemoved' : 'user.pinSet', 'users', u.id); return pin !== null;
+}
+const pinFails = new Map<string, { n: number; until: number }>();
+export function loginPin(db: Db, username: string, pin: string, now = Date.now()): Session {
+  const key = 'pin:' + username.trim().toLowerCase(), f = pinFails.get(key);
+  if (f && f.until > now) throw new AppError('LOCKED', `Too many attempts. Try again in ${Math.ceil((f.until - now) / 1000)} seconds.`);
+  const u = one<any>(db, 'SELECT * FROM users WHERE username=?', username.trim());
+  if (!u || !u.is_active || u.must_change || !u.pin_hash || !PinRe.test(pin) || !verifyPassword(pin, u.pin_hash)) {
+    const n = (f?.n ?? 0) + 1; pinFails.set(key, { n, until: n >= 5 ? now + 30_000 : 0 }); audit(db, { userId: null, username: username.trim() }, 'login.pinFailed'); throw new AppError('BAD_PIN', 'Incorrect PIN');
+  }
+  pinFails.delete(key); run(db, "UPDATE users SET last_login_at=datetime('now') WHERE id=?", u.id); audit(db, { userId: u.id, username: u.username }, 'login.pin'); return sessionFor(db, u.id);
+}
+/** Used after Digital Target approved a reset for this computer: sets a new password for an Owner account. */
+export function resetOwnerPassword(db: Db, username: string, newPassword: string): void {
+  const u = one<any>(db, 'SELECT * FROM users WHERE username=? AND role_id=1 AND is_active=1', username.trim()); if (!u) throw new AppError('NO_USER', 'No Owner account with this username.');
+  run(db, 'UPDATE users SET password_hash=?, pin_hash=NULL, must_change=0 WHERE id=?', hashPassword(Pw6.parse(newPassword)), u.id);
+  fails.delete(u.username.toLowerCase()); pinFails.delete('pin:' + u.username.toLowerCase()); audit(db, { userId: u.id, username: u.username }, 'user.passwordResetApproved', 'users', u.id);
+}
+export const ownerNames = (db: Db) => all<{ username: string }>(db, 'SELECT username FROM users WHERE role_id=1 AND is_active=1 ORDER BY id').map((r) => r.username);

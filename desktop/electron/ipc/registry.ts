@@ -16,7 +16,7 @@ import * as LIC from '../services/license';
 import * as MT from '../services/maintenance';
 import { loadDemo } from '../services/demo';
 
-export interface Env { db: Db; session: Session | null; setSession(s: Session | null): void; license?: { info(): LIC.LicenseInfo; activate(key: string, ctx: Ctx): Promise<LIC.LicenseInfo>; refresh(): Promise<unknown> } }
+export interface Env { db: Db; session: Session | null; setSession(s: Session | null): void; license?: { info(): LIC.LicenseInfo; resetPending(): number; consumeReset(): void; activate(key: string, ctx: Ctx): Promise<LIC.LicenseInfo>; refresh(): Promise<unknown> } }
 type Fn = (e: Env, p: any, ctx: Ctx) => unknown;
 interface Entry { perm: string | null; write: boolean; fn: Fn }
 const R = (perm: string | null, fn: Fn): Entry => ({ perm, write: false, fn });
@@ -26,25 +26,38 @@ const d = (p: any) => ({ from: p?.from ?? '2000-01-01', to: p?.to ?? '2999-12-31
 const str = (v: unknown, m = 'Value required') => { if (typeof v !== 'string' || !v.trim()) throw new AppError('INPUT', m); return v; };
 const num = (v: unknown, m = 'Invalid id') => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new AppError('INPUT', m); return v; };
 
+const PrintPrefs = z.object({
+  docPrinter: z.string().max(200).default(''), receiptPrinter: z.string().max(200).default(''), receiptWidth: z.enum(['80', '58']).default('80'), receiptTemplate: z.number().int().min(1).max(5).default(1),
+  receiptBw: z.boolean().default(false), docBw: z.boolean().default(false), silent: z.boolean().default(false), copies: z.number().int().min(1).max(10).default(1), receiptNote: z.string().max(120).default('Thank you for your business!'), showLogo: z.boolean().default(true),
+});
+const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<any>(db, "SELECT value FROM app_meta WHERE key='print_settings'")?.value ?? '{}')); } catch { return PrintPrefs.parse({}); } };
+
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.2.1', developer: 'Digital Target - Software & Technologies' })),
-  'auth:status': R(null, ({ db, session }) => ({ needsSetup: auth.needsSetup(db), session })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.3.0', developer: 'Digital Target - Software & Technologies' })),
+  'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
   'auth:setup': W(null, (e, p) => { const s = auth.setupOwner(e.db, p); e.setSession(s); return s; }),
   'auth:login': W(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),
+  'auth:loginPin': W(null, (e, p) => { const s = auth.loginPin(e.db, str(p?.username, 'Enter username'), String(p?.pin ?? '')); e.setSession(s); return s; }),
+  'auth:completeSetup': W(null, (e, p, c) => { if (!e.session) throw new AppError('AUTH', 'Please sign in first'); const s = auth.completeSetup(e.db, c, { fullName: String(p?.fullName ?? ''), username: String(p?.username ?? ''), password: String(p?.password ?? ''), pin: p?.pin ? String(p.pin) : undefined }); e.setSession(s); return s; }),
+  'auth:setPin': W('', (e, p, c) => { const on = auth.setPin(e.db, c, str(p?.password, 'Enter your password'), p?.pin ? String(p.pin) : null); e.setSession(auth.sessionFor(e.db, c.userId!)); return on; }),
+  'auth:resetWithApproval': W(null, (e, p) => { if (!(e.license?.resetPending() ?? 0)) throw new AppError('NOT_APPROVED', 'No password reset has been approved for this computer. Please contact Digital Target support.'); auth.resetOwnerPassword(e.db, str(p?.username, 'Choose the account'), String(p?.password ?? '')); e.license!.consumeReset(); return true; }),
   'auth:logout': R(null, (e) => { e.setSession(null); return true; }),
   'auth:changePassword': W('', (e, p, c) => auth.changeOwnPassword(e.db, c, str(p?.oldPassword), str(p?.newPassword))),
 
   'dashboard:summary': R('dashboard.view', ({ db }, p) => dashboardSummary(db, undefined, z.object({ range: z.enum(['month', 'week']).default('month') }).parse(p ?? {}).range)),
 
   // --- settings ---
-  'settings:get': R('', ({ db }) => {
+  'settings:get': R(null, ({ db }) => {
     const row = one<any>(db, 'SELECT name, tagline, address, phone, email, ntn, logo_path logo, currency, terms_en termsEn, terms_ur termsUr, invoice_footer_lang footerLang, backup_reminder_days reminderDays, theme_json themeJson FROM company_settings WHERE id=1')!;
     const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price','show_warranty')").map((r) => [r.key, r.value]));
     return { ...row, showWarranty: m.show_warranty !== '0', plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
   }),
-  'settings:saveTheme': W('settings.manage', ({ db }, p) => { const t = ThemeConfigSchema.parse(p); run(db, "UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1", JSON.stringify(t)); return t; }),
+  'settings:saveTheme': W('settings.manage', ({ db }, p) => { const t = ThemeConfigSchema.parse(p); run(db, "UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1", JSON.stringify(t));
+    // A theme saved on this computer stays: only a Super Admin theme published AFTER now (a higher version) may replace it.
+    const seen = one<any>(db, "SELECT value FROM app_meta WHERE key='theme_server_seen'")?.value, cur = one<any>(db, "SELECT value FROM app_meta WHERE key='theme_version'")?.value;
+    run(db, "INSERT INTO app_meta(key,value) VALUES ('theme_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(Math.max(Number(seen ?? 0), Number(cur ?? 0)))); return t; }),
   'settings:saveCompany': W('settings.manage', ({ db }, p, c) => {
     const x = z.object({ name: z.string().trim().min(1), tagline: z.string().max(120).nullish(), address: z.string().max(250).nullish(), phone: z.string().max(40).nullish(), email: z.string().max(80).nullish(), ntn: z.string().max(40).nullish(), logo: z.preprocess((v) => (v === '' ? null : v), z.string().max(450_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Logo must be a PNG, JPG or WEBP image').nullish()), showWarranty: z.boolean().optional(), reminderDays: z.number().int().min(1).max(90), footerLang: z.enum(['en', 'ur', 'both']) }).parse(p);
     run(db, "UPDATE company_settings SET name=?, tagline=?, address=?, phone=?, email=?, ntn=?, logo_path=?, backup_reminder_days=?, invoice_footer_lang=?, updated_at=datetime('now') WHERE id=1", x.name, x.tagline ?? null, x.address ?? null, x.phone ?? null, x.email ?? null, x.ntn ?? null, x.logo ?? null, x.reminderDays, x.footerLang);
@@ -157,6 +170,10 @@ export const registry: Record<string, Entry> = {
   'audit:list': R('audit.view', ({ db }, p) => A.auditLog(db, ...rng(p), p?.q ?? '')),
   'backup:status': R('', ({ db }) => K.backupStatus(db)),
 
+
+  // --- printing preferences (which printer, paper, receipt design) ---
+  'print:getSettings': R(null, ({ db }) => printPrefs(db)),
+  'print:saveSettings': W('', ({ db }, p) => { const x = PrintPrefs.parse({ ...printPrefs(db), ...(p ?? {}) }); run(db, "INSERT INTO app_meta(key,value) VALUES ('print_settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(x)); return x; }),
   // --- licence (Digital Target Super Admin) ---
   'license:status': R(null, (e) => e.license?.info() ?? { enforced: false, state: 'disabled', message: '', modules: null, deviceId: '', themeVersion: 0, offline: false }),
   'license:activate': ({ perm: null, write: false, fn: (e, p, c) => { if (!e.license) throw new AppError('NO_CLOUD', 'Licensing is not configured in this build.'); return e.license.activate(str(p?.key, 'Enter your licence key'), c); } }) as Entry,
@@ -173,6 +190,7 @@ export function dispatch(env: Env, channel: string, payload: unknown): DispatchR
     const s = env.session;
     const blocked = env.license ? LIC.gate(env.license.info(), channel) : null;
     if (blocked) throw new AppError('LICENSE', blocked);
+    if (s?.mustChange && !/^(auth:|app:|license:)|^settings:get$/.test(channel)) throw new AppError('SETUP_FIRST', 'Please set your own username and password first.');
     if (entry.perm !== null) {
       if (!s) throw new AppError('AUTH', 'Please sign in first');
       if (entry.perm && !s.permissions.includes(entry.perm)) throw new AppError('FORBIDDEN', 'You do not have permission to do this.');

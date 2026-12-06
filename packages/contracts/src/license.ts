@@ -21,6 +21,7 @@ export const LicensePayloadSchema = z.object({
   themeVersion: z.number().int(),
   issuedAt: z.number(),
   validUntil: z.number(),             // offline grace deadline
+  resetAt: z.number().int().nonnegative().optional(), // Super Admin approved a password reset for this computer at this time
   notice: z.string().max(300).optional(), // staff reason shown to the customer when suspended / revoked (e.g. "Payment pending")
 });
 export type LicensePayload = z.infer<typeof LicensePayloadSchema>;

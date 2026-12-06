@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, PrintBar, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { PrintBar } from '@/components/PrintBar';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -36,17 +37,17 @@ function LedgerTable({ d }: { d?: LData }) {
 function Ledger() {
   const accs = useQuery<{ code: string; name: string }[]>('accounts:list'); const [code, setCode] = useState('1000'), [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso());
   const q = useQuery<LData>('accounts:ledger', { code, from, to });
-  return <><Toolbar><Sel style={{ width: 340 }} value={code} onChange={(e) => setCode(e.target.value)}>{accs.data?.map((a) => <option key={a.code} value={a.code}>{a.code} – {a.name}</option>)}</Sel><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><PrintBar name={`Ledger-${code}`} /></Toolbar><LedgerTable d={q.data} /></>;
+  return <><Toolbar><Sel style={{ width: 340 }} value={code} onChange={(e) => setCode(e.target.value)}>{accs.data?.map((a) => <option key={a.code} value={a.code}>{a.code} – {a.name}</option>)}</Sel><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><PrintBar name={`Ledger-${code}`} sub={`${accs.data?.find((a) => a.code === code)?.name ?? ''} · ${longDate(from)} to ${longDate(to)}`} /></Toolbar><LedgerTable d={q.data} /></>;
 }
 function Book({ kind }: { kind: 'cash' | 'bank' }) {
   const banks = useQuery<{ id: number; name: string }[]>('banks:list'); const [bank, setBank] = useState(0), [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso());
   const id = bank || banks.data?.[0]?.id || 0; const q = useQuery<LData>(kind === 'cash' ? 'accounts:cashbook' : 'accounts:bankbook', { bankId: id, from, to }, kind === 'cash' || !!id);
-  return <><Toolbar>{kind === 'bank' && <Sel style={{ width: 260 }} value={id} onChange={(e) => setBank(Number(e.target.value))}>{banks.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Sel>}<DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><PrintBar name={kind === 'cash' ? 'Cash-book' : 'Bank-book'} /></Toolbar>
+  return <><Toolbar>{kind === 'bank' && <Sel style={{ width: 260 }} value={id} onChange={(e) => setBank(Number(e.target.value))}>{banks.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Sel>}<DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><PrintBar name={kind === 'cash' ? 'Cash-book' : 'Bank-book'} sub={`${longDate(from)} to ${longDate(to)}`} /></Toolbar>
     {kind === 'bank' && !banks.data?.length ? <div className="card p-8 text-center text-muted">No bank account yet. Add one under “Chart of accounts”.</div> : <LedgerTable d={q.data} />}</>;
 }
 function DayBook() {
   const [from, setFrom] = useState(iso()), [to, setTo] = useState(iso()); const q = useQuery<{ id: number; date: string; entry_no: string; description: string; status: string; amount: number }[]>('accounts:daybook', { from, to }); const [open, setOpen] = useState<number | null>(null);
-  return <><Toolbar><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><PrintBar name="Day-book" /></Toolbar>
+  return <><Toolbar><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /><div className="flex-1" /><PrintBar name="Day-book" sub={`${longDate(from)} to ${longDate(to)}`} /></Toolbar>
     <div className="print-area"><Table dense rows={q.data ?? []} onRow={(r) => setOpen(r.id)} empty="No entries." cols={[{ h: 'Date', r: (r) => longDate(r.date) }, { h: 'Entry', k: 'entry_no' }, { h: 'Description', k: 'description' }, { h: 'Amount', right: true, r: (r) => rs(r.amount) }, { h: 'Status', r: (r) => statusChip(r.status) }]} /></div>
     {open && <JournalView id={open} onClose={() => setOpen(null)} />}</>;
 }
@@ -59,7 +60,7 @@ function JournalView({ id, onClose }: { id: number; onClose: () => void }) {
 }
 function Trial() {
   const [asOf, setAsOf] = useState(iso()); const q = useQuery<{ rows: { code: string; name: string; balanceDr: number; balanceCr: number }[]; totalDebit: number; totalCredit: number; balanced: boolean }>('reports:trialBalance', { asOf }); const d = q.data;
-  return <><Toolbar><span className="text-sm text-muted">As of</span><Inp type="date" style={{ width: 160 }} value={asOf} onChange={(e) => setAsOf(e.target.value)} /><div className="flex-1" />{d && <span className={`text-sm font-bold ${d.balanced ? 'text-emerald-600' : 'text-red-600'}`}>{d.balanced ? '✓ Books are balanced' : '✗ Out of balance'}</span>}<PrintBar name="Trial-balance" /></Toolbar>
+  return <><Toolbar><span className="text-sm text-muted">As of</span><Inp type="date" style={{ width: 160 }} value={asOf} onChange={(e) => setAsOf(e.target.value)} /><div className="flex-1" />{d && <span className={`text-sm font-bold ${d.balanced ? 'text-emerald-600' : 'text-red-600'}`}>{d.balanced ? '✓ Books are balanced' : '✗ Out of balance'}</span>}<PrintBar name="Trial-balance" sub={`As of ${longDate(asOf)}`} /></Toolbar>
     <div className="print-area"><h2 className="font-bold text-lg mb-2 hidden print:block">Trial Balance as of {asOf}</h2><Table dense rows={d?.rows ?? []} empty="No entries yet." cols={[{ h: 'Code', k: 'code', w: 80 }, { h: 'Account', k: 'name' }, { h: 'Debit', right: true, r: (r) => (r.balanceDr ? rs(r.balanceDr) : '') }, { h: 'Credit', right: true, r: (r) => (r.balanceCr ? rs(r.balanceCr) : '') }]}
       foot={d && <tr><td colSpan={2} className="px-3 py-2 font-bold">Total</td><td className="px-3 py-2 r font-bold">{rs(d.totalDebit)}</td><td className="px-3 py-2 r font-bold">{rs(d.totalCredit)}</td></tr>} /></div></>;
 }

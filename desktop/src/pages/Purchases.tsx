@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Plus, Trash2, Banknote } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, PrintBar, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { PrintBar } from '@/components/PrintBar';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 
@@ -59,7 +60,7 @@ function PurchaseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
 interface Detail extends Inv { lines: { name: string; unit: string; qty: number; rate: number; amount: number; freight_alloc: number }[]; notes?: string }
 function PurchaseView({ id, onClose }: { id: number; onClose: () => void }) {
   const q = useQuery<Detail>('purchases:get', { id }); const co = useQuery<{ name: string }>('settings:get'); const { act } = useAct(); const { can } = useAuth(); const [rev, setRev] = useState(false); const d = q.data;
-  return <Modal wide title={d ? `Purchase ${d.invoice_no}` : 'Purchase'} onClose={onClose} footer={d && <>{can('transactions.reverse') && <DeleteBtn kind="purchase" id={id} onDone={onClose} />}{d.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse purchase</Btn>}<div className="mr-auto" /><PrintBar name={`Purchase-${d.invoice_no}`} /></>}>
+  return <Modal wide title={d ? `Purchase ${d.invoice_no}` : 'Purchase'} onClose={onClose} footer={d && <>{can('transactions.reverse') && <DeleteBtn kind="purchase" id={id} onDone={onClose} />}{d.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse purchase</Btn>}<div className="mr-auto" /><PrintBar name={`Purchase-${d.invoice_no}`} doc={{ kind: 'purchase', data: d }} /></>}>
     {d && <div className="print-area bg-white text-black"><div className="flex justify-between items-start border-b-2 border-black pb-2 mb-3"><div className="text-xl font-black">{co.data?.name}</div><div className="text-right"><div className="font-extrabold">PURCHASE INVOICE</div><div className="font-bold">{d.invoice_no}</div></div></div><div className="grid grid-cols-4 gap-3 mb-4 text-sm"><div><div className="text-muted">Supplier</div><b>{d.supplier_name}</b></div><div><div className="text-muted">Date</div><b>{longDate(d.invoice_date)}</b></div><div><div className="text-muted">Payment</div>{statusChip(d.payment_status)}</div><div><div className="text-muted">Status</div>{statusChip(d.status)}</div></div>
       <Table dense rows={d.lines} cols={[{ h: 'Material', r: (r) => r.name }, { h: 'Qty', right: true, r: (r) => qty(r.qty) + ' ' + r.unit }, { h: 'Rate', right: true, r: (r) => rs(r.rate) }, { h: 'Amount', right: true, r: (r) => rs(r.amount) }, { h: 'Freight share', right: true, r: (r) => rs(r.freight_alloc) }, { h: 'Landed cost / unit', right: true, r: (r) => rs(Math.round((r.amount + r.freight_alloc) / r.qty)) }]} />
       <div className="text-right mt-3 text-sm space-y-0.5"><div>Subtotal {rs(d.subtotal)}</div><div>Freight {rs(d.freight)}</div><div className="font-bold text-base">Total PKR {rs(d.total)}</div><div>Paid {rs(d.paid_amount)} · Due {rs(d.total - d.paid_amount)}</div></div></div>}

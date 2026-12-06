@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PrintBar } from '@/components/PrintBar';
 import { Plus, ListTree, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
 import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, SearchInput, Chip, Stat, useQuery, useAct, useDebounced, rs, qty, toPaisa, iso, statusChip } from '@/components/kit';
@@ -83,7 +84,7 @@ function BomEditor({ product, onClose }: { product: Item; onClose: () => void })
 
 function StockLedger({ item, onClose }: { item: Item; onClose: () => void }) {
   const q = useQuery<{ txn_date: string; warehouse: string; qty_in: number; qty_out: number; unit_cost: number; ref_type: string; batch_no?: string; note?: string }[]>('items:ledger', { id: item.id });
-  return <Modal wide title={`Stock ledger – ${item.name}`} onClose={onClose}><Table dense rows={q.data ?? []} empty={q.loading ? 'Loading…' : 'No movements.'} cols={[
+  return <Modal wide title={`Stock ledger – ${item.name}`} onClose={onClose}><div className="flex justify-end mb-3"><PrintBar name={`Stock-ledger-${item.name}`} sub={item.name} /></div><div className="print-area"><Table dense rows={q.data ?? []} empty={q.loading ? 'Loading…' : 'No movements.'} cols={[
     { h: 'Date', k: 'txn_date' }, { h: 'Warehouse', k: 'warehouse' }, { h: 'Movement', r: (r) => r.ref_type.replace(/_/g, ' ').toLowerCase() }, { h: 'Batch', r: (r) => r.batch_no ?? '' },
-    { h: 'In', right: true, r: (r) => (r.qty_in ? qty(r.qty_in) : '') }, { h: 'Out', right: true, r: (r) => (r.qty_out ? qty(r.qty_out) : '') }, { h: 'Unit cost', right: true, r: (r) => rs(r.unit_cost) }]} /></Modal>;
+    { h: 'In', right: true, r: (r) => (r.qty_in ? qty(r.qty_in) : '') }, { h: 'Out', right: true, r: (r) => (r.qty_out ? qty(r.qty_out) : '') }, { h: 'Unit cost', right: true, r: (r) => rs(r.unit_cost) }]} /></div></Modal>;
 }

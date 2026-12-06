@@ -1,18 +1,27 @@
-import { MessageCircle, QrCode, ShieldCheck, Smartphone } from 'lucide-react';
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink, MessageCircle, RefreshCw } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
 import { Btn, useAct } from '@/components/kit';
-import { openWhatsApp } from '@/lib/whatsapp';
+import { WA_EVENT, WA_KEY } from '@/lib/whatsapp';
 
-/** WhatsApp Web in its own window. First time: scan the QR code with the phone (WhatsApp > Linked devices). The login is remembered on this computer. */
+const HOME = 'https://web.whatsapp.com/';
+/** WhatsApp Web inside the software: the QR code appears right here. Scan it once (WhatsApp → Linked devices → Link a device) and the login is remembered on this computer.
+ *  The invoice and receipt WhatsApp buttons open this page with the customer's chat ready. */
 export default function Whatsapp() {
-  const { act, busy } = useAct();
-  return (<><PageTitle title="WhatsApp" sub="Chat with customers and suppliers without leaving the ERP." />
-    <div className="card p-8 max-w-3xl text-center"><MessageCircle size={56} className="mx-auto" style={{ color: '#25D366' }} />
-      <h2 className="text-2xl font-extrabold mt-3">Open WhatsApp</h2><p className="text-muted mt-1">Click the button. A WhatsApp window opens and shows a QR code the first time.</p>
-      <Btn kind="primary" className="mt-5 !px-8 !py-3 !text-base" disabled={busy} onClick={() => void act('whatsapp:open', {})}><QrCode size={18} />Open WhatsApp &amp; scan QR</Btn>
-      <ol className="text-left max-w-md mx-auto mt-8 space-y-3 text-sm">
-        <li className="flex gap-3"><Smartphone size={18} className="shrink-0 mt-0.5" />On your phone open WhatsApp → <b>Settings → Linked devices → Link a device</b>.</li>
-        <li className="flex gap-3"><QrCode size={18} className="shrink-0 mt-0.5" />Scan the QR code shown in the window. You stay signed in on this computer.</li>
-        <li className="flex gap-3"><ShieldCheck size={18} className="shrink-0 mt-0.5" />This uses the official WhatsApp Web. Messages stay between you and WhatsApp; the ERP never reads them.</li></ol>
-      <p className="text-xs text-muted mt-6">Tip: the invoice and receipt screens have a WhatsApp button that opens the customer's chat with the message ready to send.</p></div></>);
+  const { act } = useAct(); const ref = useRef<any>(null); const [loading, setLoading] = useState(true);
+  const first = useMemo(() => { try { const u = sessionStorage.getItem(WA_KEY); sessionStorage.removeItem(WA_KEY); return u || HOME; } catch { return HOME; } }, []);
+  const ua = useMemo(() => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1] ?? '124.0.0.0'} Safari/537.36`, []);
+  useEffect(() => {
+    const el = ref.current; if (!el) return; const stop = () => setLoading(false); el.addEventListener('did-stop-loading', stop);
+    const go = () => { try { const u = sessionStorage.getItem(WA_KEY); if (u) { sessionStorage.removeItem(WA_KEY); setLoading(true); el.loadURL(u); } } catch { /* webview not ready yet */ } };
+    window.addEventListener(WA_EVENT, go); return () => { el.removeEventListener('did-stop-loading', stop); window.removeEventListener(WA_EVENT, go); };
+  }, []);
+  const inApp = !!window.erp;
+  return (<div className="flex flex-col h-full min-h-[560px]"><PageTitle title="WhatsApp" sub="Scan the QR code once with your phone: WhatsApp → Linked devices → Link a device. You stay signed in on this computer." />
+    <div className="flex items-center gap-2 mb-3"><MessageCircle size={18} style={{ color: '#25D366' }} /><span className="text-sm text-muted flex-1">Official WhatsApp Web. Messages stay between you and WhatsApp; the ERP never reads them.</span>
+      <Btn sm onClick={() => { setLoading(true); ref.current?.reload?.(); }}><RefreshCw size={14} />Reload</Btn>{inApp && <Btn sm onClick={() => void act('whatsapp:open', {})}><ExternalLink size={14} />Open in a separate window</Btn>}</div>
+    <div className="card flex-1 overflow-hidden relative" style={{ minHeight: 480 }}>
+      {inApp ? createElement('webview', { ref, src: first, partition: 'persist:whatsapp', useragent: ua, style: { position: 'absolute', inset: 0, width: '100%', height: '100%' } })
+        : <div className="p-10 text-center text-muted">WhatsApp opens inside the installed software.</div>}
+      {inApp && loading && <div className="absolute inset-0 grid place-items-center text-muted text-sm pointer-events-none">Loading WhatsApp…</div>}</div></div>);
 }

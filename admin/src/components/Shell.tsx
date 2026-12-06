@@ -50,7 +50,7 @@ export default function Shell() {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto px-8 py-7"><Outlet /></main>
-        <footer className="h-10 shrink-0 flex items-center justify-between px-8 text-xs text-muted border-t border-line bg-surface"><span>Powered by <b className="text-brand">Digital Target</b></span><span>DT Super Admin Panel &nbsp;|&nbsp; v1.2.1</span></footer>
+        <footer className="h-10 shrink-0 flex items-center justify-between px-8 text-xs text-muted border-t border-line bg-surface"><span>Powered by <b className="text-brand">Digital Target</b></span><span>DT Super Admin Panel &nbsp;|&nbsp; v1.3.0</span></footer>
       </div>
     </div>
   );

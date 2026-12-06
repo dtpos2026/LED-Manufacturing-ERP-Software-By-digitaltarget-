@@ -55,7 +55,7 @@ async function verifyLicense(r: Record<string, unknown>) {
   const { data: mc } = await db.from('module_configs').select('enabled').eq('company_id', companyId).eq('product_id', productId).maybeSingle();
   const modules = [...new Set([...CORE, ...((mc?.enabled as string[] | undefined) ?? MODULES).filter((m) => MODULES.includes(m))])];
   const { data: th } = await db.from('themes').select('version,config').eq('company_id', companyId).maybeSingle();
-  const payload = { licenseKeyRef: sha256(l.key_hash).slice(0, 16), companyId, productId, deviceId, plan: l.plan, status, expiresAt: l.expires_at ?? null, modules, themeVersion: th?.version ?? 0, issuedAt: now, validUntil: Math.min(now + GRACE_DAYS * DAY, l.expires_at ?? Infinity), ...(status !== 'active' && l.status_reason ? { notice: String(l.status_reason).slice(0, 300) } : {}) };
+  const payload = { licenseKeyRef: sha256(l.key_hash).slice(0, 16), companyId, productId, deviceId, plan: l.plan, status, expiresAt: l.expires_at ?? null, modules, themeVersion: th?.version ?? 0, issuedAt: now, validUntil: Math.min(now + GRACE_DAYS * DAY, l.expires_at ?? Infinity), ...(status !== 'active' && l.status_reason ? { notice: String(l.status_reason).slice(0, 300) } : {}), ...(ds?.reset_at ? { resetAt: Number(ds.reset_at) } : {}) };
   const signed = sign(payload);
   if (status !== 'active') return reply(status === 'suspended' ? 'SUSPENDED' : status === 'revoked' ? 'REVOKED' : 'EXPIRED', status === 'expired' ? 'This licence has expired. Please renew.' : `This licence is ${status}${l.status_reason ? `: ${l.status_reason}` : ''}. Contact Digital Target support.`, { license: signed });
   return reply('OK', 'Licence verified.', { license: signed, theme: th ? { version: th.version, config: th.config } : null });

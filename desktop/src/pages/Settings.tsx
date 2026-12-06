@@ -8,6 +8,7 @@ import { Tabs } from '@/components/kit';
 import { useAuth } from '@/lib/auth';
 import { CompanyTab, TermsTab, UsersTab, BackupTab, AuditTab, AboutTab } from './SettingsTabs';
 import { Palette } from 'lucide-react';
+import { PrintTab } from './PrintTab';
 
 const PRESET_LABEL: Record<string, string> = { 'dt-purple': 'Digital Target Purple', 'vibrant-red': 'Vibrant Red (Light)', 'vibrant-orange-dark': 'Vibrant Orange (Dark)', 'vibrant-orange': 'Orange Simple', 'corporate-blue': 'Corporate Blue', 'emerald-green': 'Emerald Green', 'modern-dark': 'Modern Dark' };
 
@@ -42,10 +43,10 @@ function Appearance() {
 
 export default function Settings() {
   const { can } = useAuth(); const [tab, setTab] = useState('appearance');
-  const tabs: [string, string, boolean][] = [['appearance', 'Appearance', can('settings.manage')], ['company', 'Company', can('settings.manage')], ['terms', 'Terms & Conditions', can('settings.manage')], ['users', 'Users & Roles', can('users.manage')], ['backup', 'Backup & Restore', can('backup.manage')], ['closing', 'Closing', can('reports.view')], ['data', 'Data & Reset', can('users.manage')], ['audit', 'Audit log', can('audit.view')], ['guide', 'User Guide & Support', true], ['about', 'About', true]];
+  const tabs: [string, string, boolean][] = [['appearance', 'Appearance', can('settings.manage')], ['company', 'Company', can('settings.manage')], ['printing', 'Printing', true], ['terms', 'Terms & Conditions', can('settings.manage')], ['users', 'Users & Roles', can('users.manage')], ['backup', 'Backup & Restore', can('backup.manage')], ['closing', 'Closing', can('reports.view')], ['data', 'Data & Reset', can('users.manage')], ['audit', 'Audit log', can('audit.view')], ['guide', 'User Guide & Support', true], ['about', 'About', true]];
   const vis = tabs.filter((t) => t[2]); const cur = vis.some((t) => t[0] === tab) ? tab : 'about';
   return (<><PageTitle title="Settings" sub="Company details, appearance, users, backups and the audit trail." />
     <Tabs value={cur} onChange={setTab} tabs={vis.map(([k, l]) => [k, l])} />
-    {cur === 'appearance' && <Appearance />}{cur === 'company' && <CompanyTab />}{cur === 'terms' && <TermsTab />}{cur === 'users' && <UsersTab />}{cur === 'backup' && <BackupTab />}{cur === 'audit' && <AuditTab />}{cur === 'closing' && <ClosingTab />}{cur === 'data' && <ResetTab />}{cur === 'guide' && <GuideTab />}{cur === 'about' && <AboutTab />}</>);
+    {cur === 'appearance' && <Appearance />}{cur === 'company' && <CompanyTab />}{cur === 'printing' && <PrintTab />}{cur === 'terms' && <TermsTab />}{cur === 'users' && <UsersTab />}{cur === 'backup' && <BackupTab />}{cur === 'audit' && <AuditTab />}{cur === 'closing' && <ClosingTab />}{cur === 'data' && <ResetTab />}{cur === 'guide' && <GuideTab />}{cur === 'about' && <AboutTab />}</>);
 }
 export { Settings2 };

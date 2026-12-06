@@ -63,6 +63,7 @@ export function applyResponse(db: Db, env: SyncEnv, r: VerifyLicenseResponse): {
   }
   setMeta(db, 'clock_high_water', String(Math.max(now, Number(meta(db, 'clock_high_water') ?? 0)))); setMeta(db, 'license_offline', '0');
   let themeChanged = false;
+  if (r.theme) setMeta(db, 'theme_server_seen', String(r.theme.version));
   if (r.theme && r.theme.version > Number(meta(db, 'theme_version') ?? 0)) {
     const t = ThemeConfigSchema.safeParse(r.theme.config);
     if (t.success) { run(db, "UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1", JSON.stringify(t.data)); setMeta(db, 'theme_version', String(r.theme.version)); themeChanged = true; }
@@ -107,4 +108,11 @@ export function gate(info: LicenseInfo, channel: string): string | null {
   if (need && !need.some((m) => isModuleEnabled(info.modules ?? [], m))) return 'This feature is not included in your plan. Contact Digital Target to enable it.';
   return null;
 }
+/** Digital Target (Super Admin) can approve a password reset for one computer. It arrives inside the signed licence as `resetAt`. Returns that stamp while it has not been used yet. */
+export function resetPending(db: Db, cfg: CloudConfig): number {
+  if (!enforced(cfg)) return 0; const raw = meta(db, 'license_signed'); if (!raw) return 0;
+  const p = verifySignature(cfg.licensePublicKey, JSON.parse(raw)); if (!p || p.deviceId !== deviceId(db) || !p.resetAt) return 0;
+  return p.resetAt > Number(meta(db, 'reset_applied') ?? 0) ? p.resetAt : 0;
+}
+export function consumeReset(db: Db, cfg: CloudConfig): void { const r = resetPending(db, cfg); if (r) setMeta(db, 'reset_applied', String(r)); }
 export const _all = all;

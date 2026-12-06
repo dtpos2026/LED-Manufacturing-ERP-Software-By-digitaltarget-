@@ -1,38 +1,72 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Delete, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { GeoMark } from '@/components/art';
 import { call } from '@/lib/api';
-import { useAuth, type Session } from '@/lib/auth';
+import { forgetPin, pinUser, useAuth, type Session } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
+import { useCompany } from '@/lib/company';
 import { Btn, Field, Inp } from '@/components/kit';
 
-/** First run creates the Owner; afterwards the same screen is the sign-in. */
+/** Sign-in: quick 4-digit PIN (if the user made one), normal username + password, and the "forgot password" reset that Digital Target approves from the Super Admin panel. */
 export default function Login() {
-  const { needsSetup, signIn } = useAuth(); const { theme } = useTheme();
-  const [f, setF] = useState({ username: '', fullName: '', password: '', confirm: '' });
-  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setErr('');
-    if (needsSetup && f.password !== f.confirm) return setErr('Passwords do not match');
-    setBusy(true);
-    try { signIn(await call<Session>(needsSetup ? 'auth:setup' : 'auth:login', f)); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  const { needsSetup, defaultAccount, resetAvailable, owners, signIn, refresh } = useAuth(); const { theme } = useTheme(); const co = useCompany();
+  const [mode, setMode] = useState<'pin' | 'password' | 'reset'>(() => (pinUser() ? 'pin' : 'password'));
+  const [f, setF] = useState({ username: defaultAccount ? 'admin' : '', fullName: '', password: defaultAccount ? '123' : '', confirm: '' });
+  const [pin, setPin] = useState(''); const [err, setErr] = useState(''); const [ok, setOk] = useState(''); const [busy, setBusy] = useState(false); const pu = pinUser();
+  const [rs, setRs] = useState({ username: '', password: '', confirm: '' });
+  useEffect(() => { if (defaultAccount) setF((x) => ({ ...x, username: x.username || 'admin', password: x.password || '123' })); }, [defaultAccount]);
+  useEffect(() => { const t = setInterval(() => void refresh(), 20_000); return () => clearInterval(t); }, [refresh]);   // a reset approved by Digital Target shows up here
+  const go = async (channel: 'auth:setup' | 'auth:login' | 'auth:loginPin', body: unknown) => { setErr(''); setBusy(true); try { signIn(await call<Session>(channel, body)); } catch (x) { setErr((x as Error).message); setPin(''); } finally { setBusy(false); } };
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (needsSetup && f.password !== f.confirm) return setErr('Passwords do not match'); void go(needsSetup ? 'auth:setup' : 'auth:login', f); };
+  const press = (d: string) => { if (busy) return; const n = (pin + d).slice(0, 4); setPin(n); setErr(''); if (n.length === 4 && pu) void go('auth:loginPin', { username: pu.u, pin: n }); };
+  const kb = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (mode === 'pin') kb.current?.focus(); }, [mode]);
+  const doReset = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr(''); if (rs.password !== rs.confirm) return setErr('Passwords do not match'); setBusy(true);
+    try { await call('auth:resetWithApproval', { username: rs.username || owners[0], password: rs.password }); forgetPin(); setOk('Your new password is saved. Sign in with it now.'); setF({ ...f, username: rs.username || owners[0], password: '' }); setMode('password'); void refresh(); }
+    catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
+  const brand = co.logo ? <img src={co.logo} alt="" className="h-12 max-w-[170px] object-contain" /> : theme.logoUrl ? <img src={theme.logoUrl} alt="" className="h-10 object-contain" /> : <GeoMark size={38} />;
   return (
     <div className="h-full grid place-items-center" style={{ background: `linear-gradient(135deg, ${theme.sidebar}, ${theme.primary})` }}>
-      <form onSubmit={submit} className="card w-[430px] p-8 pop" style={{ animationDelay: '0s' }}>
-        <div className="flex flex-col items-center text-center mb-6">
-          <div className="h-16 w-16 rounded-2xl grid place-items-center mb-3 shadow-lg" style={{ background: 'var(--primary)' }}>{theme.logoUrl ? <img src={theme.logoUrl} alt="" className="h-10 object-contain" /> : <GeoMark size={38} />}</div>
-          <h1 className="text-xl font-extrabold">{theme.loginTitle || theme.appName}</h1>
-          <p className="text-sm text-muted mt-1">{needsSetup ? 'Welcome. Create the Owner account to begin.' : theme.loginSubtitle || 'Sign in to continue'}</p></div>
-        <div className="space-y-3">
+      <div className="card w-[430px] p-8 pop" style={{ animationDelay: '0s' }}>
+        <div className="flex flex-col items-center text-center mb-5">
+          <div className="min-h-16 min-w-16 px-3 py-2 rounded-2xl grid place-items-center mb-3 shadow-lg bg-white border border-line">{brand}</div>
+          <h1 className="text-xl font-extrabold">{co.name || theme.loginTitle || theme.appName}</h1>
+          <p className="text-xs text-muted mt-0.5">{theme.appName} · Powered by Digital Target</p>
+          <p className="text-sm text-muted mt-2">{needsSetup ? 'Welcome. Create the Owner account to begin.' : mode === 'pin' ? `Welcome back${pu ? ', ' + pu.n : ''}. Enter your PIN.` : mode === 'reset' ? 'Choose a new password' : theme.loginSubtitle || 'Sign in to continue'}</p></div>
+
+        {mode === 'pin' && !needsSetup && <div>
+          <input ref={kb} inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 4); setPin(d); if (d.length === 4 && pu) void go('auth:loginPin', { username: pu.u, pin: d }); }} className="absolute opacity-0 pointer-events-none" aria-label="PIN" />
+          <div className="flex justify-center gap-3 mb-5" onClick={() => kb.current?.focus()}>{[0, 1, 2, 3].map((i) => <span key={i} className="h-4 w-4 rounded-full border-2" style={{ borderColor: 'var(--primary)', background: i < pin.length ? 'var(--primary)' : 'transparent' }} />)}</div>
+          <div className="grid grid-cols-3 gap-2.5 max-w-[260px] mx-auto">{['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} type="button" onClick={() => press(d)} className="btn justify-center !py-3 !text-lg">{d}</button>)}
+            <span /><button type="button" onClick={() => press('0')} className="btn justify-center !py-3 !text-lg">0</button><button type="button" aria-label="Delete" onClick={() => setPin(pin.slice(0, -1))} className="btn justify-center !py-3"><Delete size={18} /></button></div>
+          {err && <div role="alert" className="mt-4 text-sm font-medium text-red-600 bg-red-50 rounded-lg px-3 py-2 text-center">{err}</div>}
+          <button type="button" className="block mx-auto mt-5 text-sm font-semibold text-primary" onClick={() => { setMode('password'); setErr(''); setPin(''); }}>Use username &amp; password instead</button></div>}
+
+        {(mode === 'password' || needsSetup) && <form onSubmit={submit} className="space-y-3">
+          {defaultAccount && !needsSetup && <div className="rounded-lg bg-primary/10 p-3 text-sm flex gap-2"><ShieldCheck size={18} className="shrink-0 mt-0.5 text-primary" /><div><b>First time on this computer?</b> Sign in with <b>admin</b> / <b>123</b>. You will then choose your own username and password.</div></div>}
+          {ok && <div className="rounded-lg bg-emerald-50 text-emerald-700 text-sm font-medium px-3 py-2">{ok}</div>}
           {needsSetup && <Field label="Full name"><Inp autoFocus value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>}
           <Field label="Username" hint={needsSetup ? 'No spaces. Example: admin or admin123' : undefined}><Inp autoFocus={!needsSetup} autoComplete="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></Field>
           <Field label="Password" hint={needsSetup ? 'At least 8 characters.' : undefined}><Inp type="password" autoComplete={needsSetup ? 'new-password' : 'current-password'} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
           {needsSetup && <Field label="Confirm password"><Inp type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} /></Field>}
           {err && <div role="alert" className="text-sm font-medium text-red-600 bg-red-50 rounded-lg px-3 py-2">{err}</div>}
           <Btn kind="primary" type="submit" disabled={busy} className="w-full justify-center py-2.5">{needsSetup ? 'Create owner account' : 'Sign in'}</Btn>
-        </div>
+          {!needsSetup && <div className="flex justify-between text-sm font-semibold text-primary pt-1">{pu ? <button type="button" onClick={() => { setMode('pin'); setErr(''); }}><LockKeyhole size={14} className="inline mr-1" />Use PIN</button> : <span />}
+            {resetAvailable ? <button type="button" onClick={() => { setMode('reset'); setErr(''); setRs({ username: owners[0] ?? '', password: '', confirm: '' }); }}><KeyRound size={14} className="inline mr-1" />Forgot password?</button> : <span />}</div>}
+        </form>}
+
+        {mode === 'reset' && !needsSetup && <form onSubmit={doReset} className="space-y-3">
+          <div className="rounded-lg bg-emerald-50 text-emerald-800 text-sm px-3 py-2">Digital Target has approved a password reset for this computer.</div>
+          <Field label="Account"><select className="inp" value={rs.username || owners[0] || ''} onChange={(e) => setRs({ ...rs, username: e.target.value })}>{owners.map((o) => <option key={o}>{o}</option>)}</select></Field>
+          <Field label="New password" hint="At least 6 characters."><Inp type="password" autoFocus autoComplete="new-password" value={rs.password} onChange={(e) => setRs({ ...rs, password: e.target.value })} /></Field>
+          <Field label="Confirm new password"><Inp type="password" autoComplete="new-password" value={rs.confirm} onChange={(e) => setRs({ ...rs, confirm: e.target.value })} /></Field>
+          {err && <div role="alert" className="text-sm font-medium text-red-600 bg-red-50 rounded-lg px-3 py-2">{err}</div>}
+          <Btn kind="primary" type="submit" disabled={busy || rs.password.length < 6} className="w-full justify-center py-2.5">Save new password</Btn>
+          <button type="button" className="block mx-auto text-sm font-semibold text-primary" onClick={() => { setMode('password'); setErr(''); }}>Back to sign in</button></form>}
         <p className="text-center text-xs text-muted mt-6">{theme.footerText}</p>
-      </form>
+      </div>
     </div>
   );
 }

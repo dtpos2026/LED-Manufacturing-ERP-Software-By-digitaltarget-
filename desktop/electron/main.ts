@@ -20,7 +20,7 @@ function createWindow(): void {
     title: 'LED Bulb Manufacturing ERP - Digital Target',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, webviewTag: true,   // webviewTag: only used for the built-in WhatsApp Web page (locked down below)
     },
   });
   win.removeMenu();
@@ -36,10 +36,22 @@ function createWindow(): void {
   else void win.loadFile(path.join(__dirname, '../dist/index.html'));
 }
 
+/** The only embedded web page is WhatsApp Web (QR login inside the software). Anything else is refused, and the guest gets no Node access. */
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-attach-webview', (ev, prefs, params) => {
+    delete (prefs as { preload?: string }).preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
+    if (!/^https:\/\/web\.whatsapp\.com\//.test(String(params.src)) || params.partition !== 'persist:whatsapp') ev.preventDefault();
+  });
+  if (contents.getType() === 'webview') {
+    contents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
+    contents.on('will-navigate', (ev, url) => { if (!/^https:\/\/([\w-]+\.)?(whatsapp\.com|whatsapp\.net)\//.test(url)) { ev.preventDefault(); if (/^https:\/\//.test(url)) void shell.openExternal(url); } });
+  }
+});
+
 app.whenReady().then(() => {
   const csp = isDev
     ? "default-src 'self' http://localhost:5173 ws://localhost:5173; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'unsafe-inline'"
-    : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; connect-src 'self'";
+    : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; connect-src 'self'; frame-src https://web.whatsapp.com";
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': [csp] } }));
 
   const dbPath = path.join(app.getPath('userData'), 'data', 'erp.db');

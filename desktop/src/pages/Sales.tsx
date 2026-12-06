@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Plus, Trash2, Banknote, MessageCircle } from 'lucide-react';
 import { openWhatsApp } from '@/lib/whatsapp';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, PrintBar, DeleteBtn, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Field, Inp, Sel, Modal, Table, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, qty, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
+import { PrintBar } from '@/components/PrintBar';
 import { longDate } from '@/lib/format';
 import { call } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -71,7 +72,7 @@ function InvoiceView({ id, onClose }: { id: number; onClose: () => void }) {
   const showW = useShowWarranty();
   const q = useQuery<any>('sales:get', { id }); const { act } = useAct(); const { can } = useAuth(); const { theme } = useTheme(); const [rev, setRev] = useState(false); const s = q.data;
   const lang = s?.company?.invoice_footer_lang ?? 'both';
-  return <Modal wide title={s ? `Invoice ${s.invoice_no}` : 'Invoice'} onClose={onClose} footer={s && <>{can('transactions.reverse') && <DeleteBtn kind="sale" id={id} onDone={onClose} />}{s.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse invoice</Btn>}<Btn onClick={() => void openWhatsApp(s.customer_phone, `Dear ${s.customer_name}, invoice ${s.invoice_no} dated ${longDate(s.invoice_date)}: total Rs ${rs(s.total)}, balance Rs ${rs(s.total - s.paid_amount)}. Thank you - ${s.company?.name}`)}><MessageCircle size={16} />WhatsApp</Btn><div className="mr-auto" /><PrintBar name={`Invoice-${s.invoice_no}`} /></>}>
+  return <Modal wide title={s ? `Invoice ${s.invoice_no}` : 'Invoice'} onClose={onClose} footer={s && <>{can('transactions.reverse') && <DeleteBtn kind="sale" id={id} onDone={onClose} />}{s.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse invoice</Btn>}<Btn onClick={() => void openWhatsApp(s.customer_phone, `Dear ${s.customer_name}, invoice ${s.invoice_no} dated ${longDate(s.invoice_date)}: total Rs ${rs(s.total)}, balance Rs ${rs(s.total - s.paid_amount)}. Thank you - ${s.company?.name}`)}><MessageCircle size={16} />WhatsApp</Btn><div className="mr-auto" /><PrintBar name={`Invoice-${s.invoice_no}`} doc={{ kind: 'sale', data: s }} /></>}>
     {s && <div className="print-area bg-white text-black p-8 text-[13px]" style={{ minHeight: 500 }}>
       <div className="flex justify-between items-start border-b-2 pb-4" style={{ borderColor: theme.primary }}>
         <div className="flex items-start gap-4">{s.company?.logo_path && <img src={s.company.logo_path} alt="" className="max-h-20 max-w-[160px] object-contain" />}<div><div className="text-2xl font-black" style={{ color: theme.primary }}>{s.company?.name}</div><div className="text-xs">{s.company?.tagline}</div><div className="text-xs mt-1">{s.company?.address} {s.company?.phone && `· ${s.company.phone}`}</div>{s.company?.ntn && <div className="text-xs">NTN: {s.company.ntn}</div>}{s.company?.email && <div className="text-xs">{s.company.email}</div>}</div></div>

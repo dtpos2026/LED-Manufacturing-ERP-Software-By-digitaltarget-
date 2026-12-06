@@ -9,6 +9,8 @@ import type { Session } from '../services/auth';
 import { createBackup, verifyBackup } from '../services/backup';
 import { audit, friendly } from '../services/core';
 import * as CL from '../services/cloud';
+import * as AUTH from '../services/auth';
+import * as PR from '../printing';
 import { dispatch, registry, type Env, type DispatchResult } from './registry';
 
 interface Opts { dbPath: string; closeDb: () => void }
@@ -24,7 +26,8 @@ export function registerIpc(db: Db, opts: Opts): void {
   };
   const post: LIC.Post = callApp;
   const senv: LIC.SyncEnv = { cfg, vault, post, appVersion: app.getVersion(), computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}` };
-  const license = { info: () => LIC.evaluate(db, cfg), activate: (key: string, c: { userId: number | null; username: string }) => LIC.activate(db, senv, key, c), refresh: () => LIC.refresh(db, senv) };
+  const license = { info: () => LIC.evaluate(db, cfg), resetPending: () => LIC.resetPending(db, cfg), consumeReset: () => LIC.consumeReset(db, cfg), activate: (key: string, c: { userId: number | null; username: string }) => LIC.activate(db, senv, key, c), refresh: () => LIC.refresh(db, senv) };
+  AUTH.ensureDefaultOwner(db);
   const env: Env = { db, get session() { return session; }, setSession: (s) => { session = s; }, license } as Env;
   if (LIC.enforced(cfg)) { void license.refresh(); setInterval(() => void license.refresh(), Math.max(1, cfg.syncMinutes) * 60_000).unref(); }
   const need = (perm: string): string | null => (!session ? 'Please sign in first' : session.permissions.includes(perm) ? null : 'You do not have permission to do this.');
@@ -71,6 +74,13 @@ export function registerIpc(db: Db, opts: Opts): void {
   });
   native('print:print', null, async (p) => { const w = win(); const zoom = w.webContents.getZoomFactor(); w.webContents.setZoomFactor(1); await new Promise<void>((done) => w.webContents.print({ silent: !!p?.silent, printBackground: true, ...(p?.receipt ? { pageSize: { width: 80_000, height: 297_000 }, margins: { marginType: 'none' as const } } : {}) }, () => done())); w.webContents.setZoomFactor(zoom); return true; });
 
+  // --- documents: preview/print/PDF/PNG all render the same self-contained HTML (see src/lib/docs.ts) ---
+  const docIn = (p: any): PR.DocIn => { const page = ['A4', 'A4L', '80', '58'].includes(p?.page) ? p.page : 'A4'; const html = String(p?.html ?? ''); if (html.length < 20 || html.length > 8_000_000) throw new Error('Nothing to print'); return { html, page, bw: !!p?.bw, name: String(p?.name ?? 'document') }; };
+  native('printers:list', null, () => PR.listPrinters(win()));
+  native('doc:print', null, async (p) => { const r = await PR.printDoc(docIn(p), { printer: p?.printer ? String(p.printer) : undefined, silent: !!p?.silent, copies: Number(p?.copies) || 1 }); if (!r.ok && r.reason !== 'cancelled') throw new Error(r.reason === 'failed' ? 'The printer did not accept the job. Check that it is on, connected and set correctly in Settings → Printing.' : `Printing failed: ${r.reason}`); return { printed: r.ok }; });
+  native('doc:pdf', null, (p) => PR.savePdf(win(), docIn(p)));
+  native('doc:png', null, (p) => PR.savePng(win(), docIn(p)));
+  native('doc:reveal', null, async (p) => { if (typeof p?.file === 'string') PR.reveal(p.file); return true; });
   // --- WhatsApp: opens the official WhatsApp Web in its own window. The user scans the QR code once with their phone; the session is kept on this computer. ---
   let waWin: BrowserWindow | null = null;
   native('whatsapp:open', null, async (p) => {

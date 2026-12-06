@@ -72,6 +72,12 @@ const A: Record<string, (a: Actor, r: Record<string, any>) => Promise<unknown>> 
     const { data: d } = await db.from('devices').select('company_id').eq('id', id).maybeSingle(); if (!d) throw notFound('Device not found');
     await db.from('devices').update({ status: r.status }).eq('id', id); await log(a, `device.${r.status}`, 'devices', id, d.company_id, { reason: r.reason ?? null }); return { status: r.status };
   },
+  /** Approves a password reset for one computer: it arrives in that computer's next licence check, and the software then offers "Forgot password?" on its sign-in screen. */
+  async resetDevicePassword(a, r) {
+    need(a, ['superAdmin', 'admin']); const id = s(r.deviceId, 8, 100, 'deviceId');
+    const { data: d } = await db.from('devices').select('company_id').eq('id', id).maybeSingle(); if (!d) throw notFound('Device not found');
+    const now = Date.now(); await db.from('devices').update({ reset_at: now }).eq('id', id); await log(a, 'device.passwordReset', 'devices', id, d.company_id, {}); return { resetAt: now };
+  },
   async setMaxDevices(a, r) {
     need(a, ['superAdmin', 'admin']); const l = await lic(r.licenseId), m = int(r.maxDevices, 1, 500, 'maxDevices');
     await db.from('licenses').update({ max_devices: m, updated_at: Date.now() }).eq('id', l.id); await log(a, 'license.maxDevices', 'licenses', l.id, l.company_id, { maxDevices: m }); return { maxDevices: m };

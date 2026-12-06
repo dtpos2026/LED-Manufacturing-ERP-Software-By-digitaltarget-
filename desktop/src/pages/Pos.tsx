@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Field, Inp, Modal, PrintBar, Sel, useAct, useQuery, qty, rs, toPaisa } from '@/components/kit';
+import { Btn, Field, Inp, Modal, Sel, useAct, useQuery, qty, rs, toPaisa } from '@/components/kit';
+import { PrintBar } from '@/components/PrintBar';
 import { call } from '@/lib/api';
 import { longDate } from '@/lib/format';
 import { openWhatsApp } from '@/lib/whatsapp';
@@ -60,7 +61,7 @@ export default function Pos() {
 
 function Receipt({ id, onClose }: { id: number; onClose: () => void }) {
   const q = useQuery<any>('sales:get', { id }); const s = q.data;
-  return <Modal title={s ? `Receipt ${s.invoice_no}` : 'Receipt'} onClose={onClose} footer={s && <><Btn onClick={() => void openWhatsApp(s.customer_phone, `Thank you for shopping at ${s.company?.name}. Receipt ${s.invoice_no}, total Rs ${rs(s.total)}.`)}><MessageCircle size={16} />WhatsApp</Btn><PrintBar name={`Receipt-${s.invoice_no}`} receipt /></>}>
+  return <Modal title={s ? `Receipt ${s.invoice_no}` : 'Receipt'} onClose={onClose} footer={s && <><Btn onClick={() => void openWhatsApp(s.customer_phone, `Thank you for shopping at ${s.company?.name}. Receipt ${s.invoice_no}, total Rs ${rs(s.total)}.`)}><MessageCircle size={16} />WhatsApp</Btn><PrintBar name={`Receipt-${s.invoice_no}`} doc={{ kind: 'receipt', data: s }} /></>}>
     {s && <div className="print-area bg-white text-black mx-auto text-[12px] leading-snug" style={{ width: 302, padding: 10, fontFamily: 'monospace' }}>
       <div className="text-center">{s.company?.logo_path && <img src={s.company.logo_path} alt="" className="mx-auto max-h-14 object-contain mb-1" />}<div className="font-extrabold text-sm">{s.company?.name}</div><div>{s.company?.address}</div><div>{s.company?.phone}</div></div>
       <div className="border-t border-dashed border-black my-2" /><div className="flex justify-between"><span>{s.invoice_no}</span><span>{longDate(s.invoice_date)}</span></div><div>Customer: {s.customer_name}</div>

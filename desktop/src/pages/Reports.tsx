@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PageTitle } from '@/components/ui';
-import { Btn, Inp, Sel, Table, Toolbar, DateRange, PrintBar, Stat, useQuery, rs, qty, iso, monthStart, statusChip } from '@/components/kit';
+import { Btn, Inp, Sel, Table, Toolbar, DateRange, Stat, useQuery, rs, qty, iso, monthStart, statusChip } from '@/components/kit';
+import { PrintBar } from '@/components/PrintBar';
 import { longDate } from '@/lib/format';
 import { useTheme } from '@/lib/theme';
 
@@ -32,7 +33,7 @@ export default function Reports() {
   return (<><PageTitle title="Reports" sub="Choose a report, filter by date or product, then print or save as PDF." />
     <div className="grid grid-cols-[230px_1fr] gap-5"><div className="card p-2 self-start no-print">{groups.map((g) => <div key={g} className="mb-2"><div className="px-3 py-1 text-[11px] font-bold uppercase text-muted">{g}</div>{REPORTS.filter((r) => r.group === g).map((r) => <button key={r.id} onClick={() => { setId(r.id); setF({}); }} className={`w-full text-left px-3 py-1.5 rounded-lg text-sm ${id === r.id ? 'bg-primary text-white font-semibold' : 'hover:bg-black/5'}`}>{r.label}</button>)}</div>)}</div>
       <div><Toolbar>{def.range === 'period' && <DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} />}{def.range === 'asof' && <><span className="text-sm text-muted">As of</span><Inp type="date" style={{ width: 160 }} value={asOf} onChange={(e) => setAsOf(e.target.value)} /></>}
-        {def.filters?.map((k) => <Sel key={k} style={{ width: 200 }} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: Number(e.target.value) })}><option value="">All {k === 'item' ? 'materials' : k + 's'}</option>{opts[k]?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Sel>)}<div className="flex-1" /><PrintBar name={def.label.replace(/\s+/g, '-')} /></Toolbar>
+        {def.filters?.map((k) => <Sel key={k} style={{ width: 200 }} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: Number(e.target.value) })}><option value="">All {k === 'item' ? 'materials' : k + 's'}</option>{opts[k]?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Sel>)}<div className="flex-1" /><PrintBar name={def.label.replace(/\s+/g, '-')} sub={def.range === 'period' ? `${longDate(from)} to ${longDate(to)}` : def.range === 'asof' ? `As of ${longDate(asOf)}` : longDate(iso())} /></Toolbar>
         <div className="print-area"><div className="hidden print:block mb-3"><div className="text-xl font-black" style={{ color: theme.primary }}>{theme.appName}</div><div className="font-bold">{def.label}</div><div className="text-xs">{def.range === 'period' ? `${longDate(from)} to ${longDate(to)}` : def.range === 'asof' ? `As of ${longDate(asOf)}` : longDate(iso())}</div></div>
           {q.error ? <div className="text-red-600">{q.error}</div> : id === 'pl' ? <PL d={q.data} /> : id === 'bs' ? <BS d={q.data} /> : <>
             {def.sum && <div className="grid grid-cols-4 gap-3 mb-3 no-print">{def.sum.map((k) => { const c = def.cols.find((x) => x[0] === k)!; return <Stat key={k} label={`Total ${c[1].toLowerCase()}`} value={rs(rows.reduce((s, r) => s + (r[k] ?? 0), 0))} />; })}<Stat label="Rows" value={rows.length} /></div>}

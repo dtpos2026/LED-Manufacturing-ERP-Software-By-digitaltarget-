@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+- Printing: preview, direct print, PDF and PNG for invoices, POS slips and every ledger/report, all with company branding. Black & white option. 80 mm and 58 mm roll paper (5 POS templates each) and A4. New Settings > Printing tab (choose printer, silent print, copies).
+- WhatsApp QR now opens inside the software.
+- Company logo and name in the header and login; footer keeps "Powered by Digital Target".
+- Login: first sign-in admin / 123, then you set your own username and password. 4-digit PIN login. Super Admin can approve a password reset for a computer ("Forgot password?" appears on that computer).
+- Fix: saved theme is kept exactly after restart. Fix: dashboard "New Transaction" menu opens in front.
+
 ## 1.2.1
 - Licence profile page: full key always visible and copyable, company, computers, history. Old licences: type the known key once to save it.
 - Computer profile page: online/offline, last seen, licence, company, location, support chats.

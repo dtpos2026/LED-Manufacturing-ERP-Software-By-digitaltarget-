@@ -38,12 +38,12 @@ export default function VibrantDarkDashboard() {
   const pk = (n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK');
   const lastUnits = s.productionTrend.at(-1)?.units ?? 0;
   return (<div className="flex flex-col h-full">
-    <Reveal><div className="flex items-center justify-between mb-2.5">
+    <Reveal className="relative z-40"><div className="flex items-center justify-between mb-2.5">
       <h1 className="page-title flex items-center gap-3 text-[28px] font-extrabold"><Home size={32} fill="currentColor" strokeWidth={1.5} />Business Overview</h1>
       <div className="flex items-center gap-3 relative">
         <div className="card flex items-center gap-3 px-4 h-11 text-[15px]"><CalendarDays size={20} />{longDate(s.rangeStart)} &nbsp;–&nbsp; {longDate(s.today)}<ChevronDown size={16} /></div>
         <button onClick={() => setMenu(!menu)} className="flex items-center gap-2 h-11 px-5 rounded-lg text-white font-semibold text-[15px] hover:brightness-110 transition" style={{ background: 'var(--primary)' }}><Plus size={20} />New Transaction</button>
-        {menu && <div className="absolute right-0 top-12 z-20 card py-1 min-w-[180px] pop" style={{ animationDelay: '0s' }}>{[['New Sale', '/sales'], ['New Purchase', '/purchases'], ['New Production', '/production']].map(([l, to]) => <Link key={to} to={to} className="block px-4 py-2 text-sm hover:bg-primary/20">{l}</Link>)}</div>}
+        {menu && <><div className="fixed inset-0 z-40" onClick={() => setMenu(false)} /><div className="absolute right-0 top-12 z-50 card py-1 min-w-[190px] shadow-2xl">{[['New Sale', '/sales'], ['New Purchase', '/purchases'], ['New Production', '/production']].map(([l, to]) => <Link key={to} to={to} onClick={() => setMenu(false)} className="block px-4 py-2 text-sm font-medium hover:bg-primary/15">{l}</Link>)}</div></>}
       </div></div></Reveal>
     <div className="grid grid-cols-4 gap-4 mb-2.5">
       <KpiCard i={0} label="Today's Sales" value={s.todaySales / 100} fmt={pk} change={s.salesChangePct} icon={ShoppingCart} bars={lastN(s.salesTrend.map((d) => d.amount))} />
