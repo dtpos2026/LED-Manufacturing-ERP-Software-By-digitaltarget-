@@ -12,7 +12,7 @@ The tables, security rules (RLS) and the two Edge Functions (`app` for the Windo
    - Supabase > Edge Functions > Secrets > Add: name `LICENSE_SIGNING_KEY`, value = full text of `license-private.pem`.
    - Paste the single line from `license-public-key.txt` into `desktop\cloud.config.json` as `"licensePublicKey"`.
    Never send the `.pem` file to anyone.
-3. **Panel on the web.** Double-click `2-DEPLOY-PANEL.bat`, then drag the `admin\dist` folder onto https://app.netlify.com/drop (free link). Or run it locally: `cd admin && npm run dev`.
+3. **Panel on the web.** Double-click `2-DEPLOY-PANEL.bat` (Firebase Hosting, free; only the web page lives there, all data is in Supabase). Panel link: https://led-manufacturing-erp-dt.web.app . Or run locally: `cd admin && npm run dev`.
 4. **Windows app.** Double-click `1-BUILD-WINDOWS-APP.bat` -> installer in `desktop\release`.
 
 ## Daily use

@@ -1,10 +1,10 @@
 @echo off
-echo === DT Super Admin panel - build for Netlify / Cloudflare (free) ===
+echo === DT Super Admin panel - build and put online (Firebase Hosting, free) ===
 call npm install || goto :fail
-call npm run build -w admin || goto :fail
+call npm run login:firebase || goto :fail
+call npm run deploy:panel || goto :fail
 echo.
-echo DONE. The ready panel is in the folder:  admin\dist
-echo Upload that folder at https://app.netlify.com/drop  (drag the "dist" folder onto the page). You get a free web link.
+echo DONE. Panel: https://led-manufacturing-erp-dt.web.app
 pause
 exit /b 0
 :fail
