@@ -9,7 +9,7 @@ export default function Login() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true);
     try { await signIn(email.trim(), pw); }
-    catch (ex) { const m = (ex as { message?: string }).message ?? ''; setErr(/rate|too many/i.test(m) ? 'Too many attempts. Try again later.' : 'Invalid email or password.'); }
+    catch (ex) { const m = (ex as { message?: string }).message ?? ''; setErr(/rate|too many/i.test(m) ? 'Too many attempts. Try again later.' : /fetch|network|load failed|timeout/i.test(m) ? 'Cannot reach the server. Check the internet connection (or a blocker/firewall), then try again.' : /invalid login|invalid_credentials|invalid email or password/i.test(m) ? 'Invalid email or password.' : `Sign-in failed: ${m || 'unknown error'}`); }
     finally { setBusy(false); }
   };
   return (

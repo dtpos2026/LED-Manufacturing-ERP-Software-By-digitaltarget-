@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.9 - Super Admin panel sign-in
+- The panel now has the project address and public key built in, so a build made without admin/.env.local still connects to the right server (a missing file made every sign-in fail).
+- The sign-in screen now says the real reason (wrong email/password, server not reachable, or other error) instead of always "Invalid email or password".
+
 ## 1.3.8 - Same features in every theme, live updates, bulk import, JSON and automatic backups
 - Fix: the Simple / light layout showed a shorter menu. Every theme and layout now shows exactly the same modules; only colours and branding differ.
 - Live link to the Super Admin panel: when the internet is on, a theme publish, module on/off, licence change, device block/unblock or password-reset approval reaches the software within seconds (no waiting for the 5-minute check). Offline use is unchanged.
