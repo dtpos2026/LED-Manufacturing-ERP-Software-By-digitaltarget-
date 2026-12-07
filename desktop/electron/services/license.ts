@@ -4,7 +4,9 @@ import type { Db } from '../db/database';
 import { AppError, Ctx, all, one, run, audit } from './core';
 
 /** Cloud settings. With no public key configured the build is a development/standalone build and no licence is enforced. */
-export interface CloudConfig { supabaseUrl: string; productId: string; licensePublicKey: string; syncMinutes: number }
+export interface CloudConfig { supabaseUrl: string; productId: string; licensePublicKey: string; syncMinutes: number; realtimeKey?: string }
+/** Company this computer is licensed to (used to listen for live changes from Digital Target). */
+export const companyIdOf = (db: Db): string | null => one<{ value: string }>(db, "SELECT value FROM app_meta WHERE key='company_id'")?.value ?? null;
 export const enforced = (c: CloudConfig) => c.licensePublicKey.trim().length > 0;
 
 export type LicenseState = 'disabled' | 'unlicensed' | 'active' | 'expired' | 'suspended' | 'revoked' | 'blocked' | 'offline-expired' | 'clock';

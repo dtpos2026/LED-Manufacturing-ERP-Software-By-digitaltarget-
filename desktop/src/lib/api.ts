@@ -1,7 +1,7 @@
 import type { Channel, DashboardSummary, IpcResult } from '@shared/channels';
 import { mockDashboard } from './mock';
 
-declare global { interface Window { erp?: { invoke: (c: Channel, p?: unknown) => Promise<IpcResult<unknown>> } } }
+declare global { interface Window { erp?: { invoke: (c: Channel, p?: unknown) => Promise<IpcResult<unknown>>; onChanged?: (cb: (e: { kind: string; themeChanged: boolean }) => void) => () => void } } }
 
 export const inElectron = typeof window !== 'undefined' && !!window.erp;
 

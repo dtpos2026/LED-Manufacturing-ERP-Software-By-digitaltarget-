@@ -55,8 +55,8 @@ function SideNav({ groups: all, variant }: { groups: NavEntry[][]; variant: 'blo
         <div key={gi} className={gi > 0 ? 'border-t border-white/15 mt-2 pt-2' : ''}>
           {g.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === '/'} style={{ '--i': i++ } as React.CSSProperties}
-              className={({ isActive }) => `nav-in flex items-center gap-3.5 text-[14.5px] font-medium transition-colors ${variant === 'block' ? 'px-5 py-[7px]' : 'mx-3 px-4 py-3 rounded-xl my-1.5 text-[16px]'} ${isActive ? 'bg-primary text-white font-semibold shadow-lg' : 'text-white hover:bg-white/10'}`}>
-              <Icon size={variant === 'block' ? 22 : 24} strokeWidth={2} className="shrink-0" /><span className="leading-tight">{label}</span>
+              className={({ isActive }) => `nav-in flex items-center gap-3.5 text-[14.5px] font-medium transition-colors ${variant === 'block' ? 'px-5 py-[7px]' : 'mx-3 px-4 py-[7px] rounded-xl my-0.5 text-[15px]'} ${isActive ? 'bg-primary text-white font-semibold shadow-lg' : 'text-white hover:bg-white/10'}`}>
+              <Icon size={variant === 'block' ? 22 : 21} strokeWidth={2} className="shrink-0" /><span className="leading-tight">{label}</span>
             </NavLink>))}
         </div>))}
     </nav>

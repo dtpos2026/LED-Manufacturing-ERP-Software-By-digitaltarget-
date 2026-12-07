@@ -31,10 +31,8 @@ export const NAV_VIBRANT: NavEntry[][] = [
 export const NAV_VIBRANT_DARK: NavEntry[][] = NAV_VIBRANT.map((g, i) => (i === 0
   ? g.map((x) => (x.to === '/' ? e('/', 'Overview', Home) : x.to === '/sales-return' ? e(x.to, 'Sales Return', Undo2) : x.to === '/warranty' ? e(x.to, 'Warranty & Replacement', ShieldCheck) : x))
   : g));
-export const NAV_SIMPLE: NavEntry[][] = [[
-  e('/', 'Dashboard', Home), e('/purchases', 'Purchases', ShoppingCart), e('/sales', 'Sales', TrendingUp), e('/pos', 'POS', ShoppingBag), e('/whatsapp', 'WhatsApp', MessageCircle), e('/support', 'Support', Headphones), e('/production', 'Production', Cog),
-  e('/warehouses', 'Warehouse', Package), e('/accounts', 'Accounts', Wallet), e('/reports', 'Reports', BarChart3), e('/settings', 'Settings', Settings),
-]];
+/** Every layout shows the SAME menu (all modules); only the look changes. */
+export const NAV_SIMPLE: NavEntry[][] = NAV_VIBRANT;
 export { ListTree, RefreshCw };
 
 /** Permission needed for each screen. The same rule is enforced again in the main process for every call. */

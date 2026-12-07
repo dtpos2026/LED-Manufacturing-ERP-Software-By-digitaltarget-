@@ -12,7 +12,7 @@ release
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
-lib
+/lib/
 
 service-account*.json
 *-firebase-adminsdk-*.json

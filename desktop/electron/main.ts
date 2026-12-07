@@ -67,7 +67,7 @@ app.whenReady().then(() => {
   const dbPath = path.join(app.getPath('userData'), 'data', 'erp.db');
   const db = openDb(dbPath);
   migrate(db, migrationsDir);
-  registerIpc(db, { dbPath, closeDb: () => db.close() });
+  registerIpc(db, { dbPath, migrationsDir, closeDb: () => db.close() });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

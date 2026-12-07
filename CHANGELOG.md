@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.8 - Same features in every theme, live updates, bulk import, JSON and automatic backups
+- Fix: the Simple / light layout showed a shorter menu. Every theme and layout now shows exactly the same modules; only colours and branding differ.
+- Live link to the Super Admin panel: when the internet is on, a theme publish, module on/off, licence change, device block/unblock or password-reset approval reaches the software within seconds (no waiting for the 5-minute check). Offline use is unchanged.
+- Bulk import from Excel (.xlsx) or CSV for Suppliers, Customers, Raw materials, Products and BOM recipes: download a template, fill it, preview (nothing is saved), then Import. Duplicates are skipped and bad rows are listed by row number. Opening balances and opening stock are posted through the normal accounting.
+- JSON backup: Export JSON and Restore from JSON (Settings > Backup). The file is rebuilt into a new database, fully checked, a safety copy is saved, then the software restarts. Licence and device rows never travel in a backup.
+- Automatic daily backup into a folder you choose (one dated file per day, newest N kept, default 30). A backup is still taken automatically before Reset.
+- Forgot password / PIN: always visible on the sign-in screen. It shows this computer's code, sends the request to Digital Target in one click, and switches to the new-password screen by itself the moment the panel approves it.
+
 ## 1.3.7 - Security hardening
 - Sign-in lock now survives closing the software (stored in the database) and grows: 5 wrong tries = 30 s, then 1 min, 2 min ... up to 15 min. After 10 wrong PINs in a row the PIN is switched off until the user signs in with the password.
 - Failed sign-ins are now really saved in the Audit Log (they were being rolled back before).

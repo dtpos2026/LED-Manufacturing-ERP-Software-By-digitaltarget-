@@ -23,7 +23,7 @@ export default function DeviceProfile() {
   };
   const nav = useNavigate();
   const del = async () => { if (!confirm(`DELETE ${d?.computerName ?? 'this computer'} permanently?\n\nIt is erased from the panel and loses access. This cannot be undone.`)) return; try { await callFn('deleteDevice', { deviceId: id }); nav('/devices'); } catch (e) { setMsg((e as Error).message); } };
-  const resetPw = async () => { if (!confirm(`Allow ${d?.computerName ?? 'this computer'} to reset its software password?\n\nOn its next internet check the sign-in screen will show "Forgot password?". The customer then sets a new password themselves.`)) return; try { await callFn('resetDevicePassword', { deviceId: id }); setMsg('Password reset approved. The computer gets it within a few minutes (it must be online).'); } catch (e) { setMsg((e as Error).message); } };
+  const resetPw = async () => { if (!confirm(`Allow ${d?.computerName ?? 'this computer'} to reset its software password?\n\nIf the computer is online, its sign-in screen switches to "set a new password" within seconds (the old PIN is removed). The customer then sets the new password themselves.`)) return; try { await callFn('resetDevicePassword', { deviceId: id }); setMsg('Password reset approved. An online computer gets it within seconds; an offline one when it next connects.'); } catch (e) { setMsg((e as Error).message); } };
   if (devs.loading) return <div className="card"><Empty text="Loading…" /></div>;
   if (!d) return (<><Link to="/devices" className="btn btn-ghost mb-4"><ArrowLeft size={16} />Devices</Link><div className="card"><Empty text="Computer not found." /></div></>);
   const seen = Math.max(tsMs(d.lastSeen), tsMs(loc?.lastSeen)), online = isOnline(seen);

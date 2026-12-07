@@ -12,6 +12,7 @@ export default function Support() {
   const end = useRef<HTMLDivElement>(null);
   const load = useCallback(async () => { try { setMsgs((await call<{ messages: Msg[] }>('support:thread')).messages); setOffline(false); } catch { setOffline(true); } }, []);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 8000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { const f = () => void load(); window.addEventListener('dt-support-changed', f); return () => window.removeEventListener('dt-support-changed', f); }, [load]);   // staff reply arrives instantly
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length]);
   const send = async () => { if (!text.trim() || busy) return; setBusy(true); try { await call('support:send', { text }); setText(''); await load(); } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); } };
   const clear = async () => { if (!confirm('Clear this chat from this computer? Digital Target keeps its own copy until they delete it.')) return; await call('support:clear'); await load(); };

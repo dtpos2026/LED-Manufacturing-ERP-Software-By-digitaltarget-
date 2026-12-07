@@ -97,3 +97,10 @@ describe('theme saved on this computer stays', () => {
     expect(auth.loginPin(db, 'sara', '1234').username).toBe('sara');
   });
 });
+
+describe('every layout shows the same menu', () => {
+  it('Simple layout has exactly the entries of the Vibrant layout', async () => {
+    const n = await import('../src/components/nav');
+    expect(JSON.stringify(n.NAV_SIMPLE)).toBe(JSON.stringify(n.NAV_VIBRANT));
+  });
+});

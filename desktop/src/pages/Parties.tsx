@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PrintBar } from '@/components/PrintBar';
 import { Plus, BookOpen } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
+import { ImportButton } from '@/components/ImportDialog';
 import { DeleteRecord, Btn, Field, Inp, Modal, Table, Toolbar, SearchInput, Stat, useQuery, useAct, useDebounced, rs, toPaisa, iso, DateRange, monthStart, statusChip } from '@/components/kit';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
@@ -11,7 +12,7 @@ interface Party { id: number; code: string; name: string; phone?: string; addres
 
 /** Suppliers and customers share one screen. Balance = what we owe (supplier) or what they owe (customer), straight from the ledger. */
 export default function Parties({ kind }: { kind: Kind }) {
-  const sup = kind === 'SUPPLIER', ch = sup ? 'suppliers' : 'customers';
+  const sup = kind === 'SUPPLIER', ch = sup ? 'suppliers' : 'customers'; const { can } = useAuth();
   const [q, setQ] = useState(''); const dq = useDebounced(q);
   const list = useQuery<Party[]>(`${ch}:list`, { q: dq, all: true });
   const [edit, setEdit] = useState<Partial<Party> | null>(null); const [ledger, setLedger] = useState<Party | null>(null);
@@ -19,7 +20,7 @@ export default function Parties({ kind }: { kind: Kind }) {
   return (<>
     <PageTitle title={sup ? 'Suppliers' : 'Customers'} sub={sup ? 'Who we buy from and what we owe them.' : 'Who we sell to and what they owe us.'} />
     <div className="grid grid-cols-3 gap-4 mb-4"><Stat label={sup ? 'Total payable' : 'Total receivable'} value={'PKR ' + rs(total)} tone={total > 0 ? 'red' : undefined} /><Stat label="Active" value={rows.filter((r) => r.is_active).length} /><Stat label="With balance" value={rows.filter((r) => r.balance !== 0).length} /></div>
-    <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search name, code, phone" /><div className="flex-1" /><Btn kind="primary" onClick={() => setEdit({})}><Plus size={16} />New {sup ? 'supplier' : 'customer'}</Btn></Toolbar>
+    <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search name, code, phone" /><div className="flex-1" />{can('parties.manage') && <ImportButton kind={sup ? 'suppliers' : 'customers'} label={sup ? 'Suppliers' : 'Customers'} onDone={list.reload} />}<Btn kind="primary" onClick={() => setEdit({})}><Plus size={16} />New {sup ? 'supplier' : 'customer'}</Btn></Toolbar>
     {list.error ? <div className="text-red-600">{list.error}</div> : <Table<Party> rows={rows} empty={list.loading ? 'Loading…' : 'Nothing here yet. Add the first one.'} cols={[
       { h: 'Code', k: 'code', w: 90 }, { h: 'Name', r: (r) => <b>{r.name}</b> }, { h: 'Phone', r: (r) => r.phone ?? '' }, { h: sup ? 'Address' : 'City', r: (r) => (sup ? r.address : r.city) ?? '' },
       { h: 'Balance (PKR)', right: true, r: (r) => <span className={r.balance > 0 ? 'text-red-600 font-semibold' : r.balance < 0 ? 'text-emerald-600 font-semibold' : ''}>{rs(Math.abs(r.balance))}{r.balance < 0 ? ' adv' : ''}</span> },

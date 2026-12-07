@@ -11,9 +11,15 @@ import { audit, friendly } from '../services/core';
 import * as CL from '../services/cloud';
 import * as AUTH from '../services/auth';
 import * as PR from '../printing';
+import { startRealtime } from '../services/realtime';
+import { exportJson, buildDbFromJson, localMeta } from '../services/jsonbackup';
+import * as AB from '../services/autobackup';
+import { readSheetFile, writeXlsx, toCsv } from '../services/spreadsheet';
+import { SPECS, isKind, templateSheets, runImport, type Kind } from '../services/importer';
+import { randomUUID } from 'node:crypto';
 import { dispatch, registry, type Env, type DispatchResult } from './registry';
 
-interface Opts { dbPath: string; closeDb: () => void }
+interface Opts { dbPath: string; migrationsDir: string; closeDb: () => void }
 
 export function registerIpc(db: Db, opts: Opts): void {
   let session: Session | null = null;
@@ -30,6 +36,12 @@ export function registerIpc(db: Db, opts: Opts): void {
   AUTH.ensureDefaultOwner(db);
   const env: Env = { db, get session() { return session; }, setSession: (s) => { session = s; }, license } as Env;
   if (LIC.enforced(cfg)) { void license.refresh(); setInterval(() => void license.refresh(), Math.max(1, cfg.syncMinutes) * 60_000).unref(); }
+  // Live link to Super Admin: a theme / module / licence / device change is applied within seconds when the internet is on (the 5-minute timer stays as a fallback).
+  if (LIC.enforced(cfg) && cfg.realtimeKey) startRealtime({
+    url: cfg.supabaseUrl, key: cfg.realtimeKey,
+    topics: () => { const c = LIC.companyIdOf(db); return [...(c ? ['dt-c-' + c] : []), 'dt-d-' + LIC.deviceId(db)]; },
+    onNudge: (kind) => { void (kind === 'support' ? Promise.resolve({ themeChanged: false }) : license.refresh()).then((r) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('erp:changed', { kind, themeChanged: r.themeChanged }); }); },
+  });
   const need = (perm: string): string | null => (!session ? 'Please sign in first' : !perm || session.permissions.includes(perm) ? null : 'You do not have permission to do this.');
   const ctx = () => ({ userId: session!.userId, username: session!.username });
   const win = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
@@ -60,6 +72,65 @@ export function registerIpc(db: Db, opts: Opts): void {
     for (const x of ['-wal', '-shm']) fs.rmSync(opts.dbPath + x, { force: true });
     fs.copyFileSync(file, opts.dbPath);
     app.relaunch(); app.exit(0); return { restarted: true };
+  });
+  // --- JSON backup: readable export, and import into a brand-new verified database that is then swapped in ---
+  native('backup:exportJson', 'backup.manage', async () => {
+    const r = await dialog.showSaveDialog(win(), { title: 'Save JSON backup', defaultPath: `LED-ERP-backup-${stamp()}.json`, filters: [{ name: 'JSON backup', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    return exportJson(db, ctx(), r.filePath, app.getVersion());
+  });
+  native('backup:importJson', 'backup.manage', async () => {
+    const r = await dialog.showOpenDialog(win(), { title: 'Choose a JSON backup to restore', properties: ['openFile'], filters: [{ name: 'JSON backup', extensions: ['json'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    const tmp = opts.dbPath.replace(/\.db$/, `.import-${stamp()}.db`);
+    const info = buildDbFromJson(r.filePaths[0], tmp, opts.migrationsDir, localMeta(db));   // throws a plain message if the file is bad; nothing is touched yet
+    const ok = await dialog.showMessageBox(win(), { type: 'warning', buttons: ['Restore', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Restore JSON backup', message: `Restore "${info.company}" from this JSON backup?`, detail: `${info.rows} records were read and checked. All current data will be replaced. A safety copy of the current data is saved first. The application will restart.` });
+    if (ok.response !== 0) { fs.rmSync(tmp, { force: true }); return { canceled: true }; }
+    audit(db, ctx(), 'backup.importJson', 'backup', undefined, { file: r.filePaths[0] });
+    const safety = opts.dbPath.replace(/\.db$/, `.before-restore-${stamp()}.db`);
+    createBackup(db, ctx(), safety); opts.closeDb();
+    for (const x of ['-wal', '-shm']) fs.rmSync(opts.dbPath + x, { force: true });
+    fs.copyFileSync(tmp, opts.dbPath); fs.rmSync(tmp, { force: true });
+    app.relaunch(); app.exit(0); return { restarted: true };
+  });
+  // --- automatic daily backup (one dated file per day, in a folder on this computer) ---
+  const autoStatus = () => { const c = AB.getCfg(db, opts.dbPath); let files = 0; try { files = fs.readdirSync(c.folder).filter((n) => /^LED-ERP-auto-.*\.db$/.test(n)).length; } catch { /* folder not created yet */ } return { ...c, files }; };
+  native('backup:autoStatus', 'backup.manage', async () => autoStatus());
+  native('backup:autoSet', 'backup.manage', async (p) => {
+    let folder = typeof p?.folder === 'string' ? p.folder : undefined;
+    if (p?.chooseFolder) { const r = await dialog.showOpenDialog(win(), { title: 'Folder for automatic backups', properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled && r.filePaths[0]) folder = r.filePaths[0]; }
+    AB.setCfg(db, { enabled: p?.enabled === undefined ? undefined : !!p.enabled, folder, keep: p?.keep }, opts.dbPath); audit(db, ctx(), 'backup.autoSet', 'backup'); return autoStatus();
+  });
+  native('backup:autoNow', 'backup.manage', async () => { const r = AB.runAuto(db, opts.dbPath, true); if (r.error) throw new Error('The backup could not be saved: ' + r.error); return { ...autoStatus(), file: r.file }; });
+  setTimeout(() => AB.runAuto(db, opts.dbPath), 20_000).unref();
+  setInterval(() => AB.runAuto(db, opts.dbPath), 3_600_000).unref();   // checked hourly: a new dated file is made once per day
+
+  // --- bulk import from Excel / CSV: template download, file preview (nothing saved), then import ---
+  const imports = new Map<string, { kind: Kind; grid: string[][]; name: string; at: number }>();
+  const kindOf = (p: any): Kind => { if (!isKind(p?.kind)) throw new Error('Unknown import type.'); return p.kind; };
+  native('import:template', '', async (p) => {
+    const kind = kindOf(p); const e = need(SPECS[kind].perm); if (e) throw new Error(e);
+    const r = await dialog.showSaveDialog(win(), { title: 'Save the Excel template', defaultPath: `Import-${SPECS[kind].label.replace(/\s+/g, '-')}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }, { name: 'CSV', extensions: ['csv'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    const sheets = templateSheets(kind);
+    fs.writeFileSync(r.filePath, /\.csv$/i.test(r.filePath) ? Buffer.from(toCsv(sheets[0].rows), 'utf8') : writeXlsx(sheets)); return { file: r.filePath };
+  });
+  native('import:pick', '', async (p) => {
+    const kind = kindOf(p); const e = need(SPECS[kind].perm); if (e) throw new Error(e);
+    const r = await dialog.showOpenDialog(win(), { title: `Choose the ${SPECS[kind].label} file`, properties: ['openFile'], filters: [{ name: 'Excel or CSV', extensions: ['xlsx', 'csv'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    const f = r.filePaths[0]; if (fs.statSync(f).size > 12 * 1024 * 1024) throw new Error('This file is too large (limit 12 MB).');
+    const grid = readSheetFile(path.basename(f), fs.readFileSync(f));
+    const token = randomUUID(); for (const [k, v] of imports) if (Date.now() - v.at > 600_000) imports.delete(k);
+    imports.set(token, { kind, grid, name: path.basename(f), at: Date.now() });
+    return { token, file: path.basename(f), preview: runImport(db, ctx(), kind, grid, false) };
+  });
+  native('import:commit', '', async (p) => {
+    const it = imports.get(String(p?.token)); if (!it) throw new Error('This import expired. Please choose the file again.');
+    const e = need(SPECS[it.kind].perm); if (e) throw new Error(e);
+    imports.delete(String(p.token)); const res = runImport(db, ctx(), it.kind, it.grid, true);
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('erp:changed', { kind: 'data' });
+    return res;
   });
   // --- documents: preview/print/PDF/PNG all render the same self-contained HTML (see src/lib/docs.ts) ---
   const docIn = (p: any): PR.DocIn => { const page = ['A4', 'A4L', '80', '58'].includes(p?.page) ? p.page : 'A4'; const html = String(p?.html ?? ''); if (html.length < 20 || html.length > 8_000_000) throw new Error('Nothing to print'); return { html, page, bw: !!p?.bw, name: String(p?.name ?? 'document') }; };

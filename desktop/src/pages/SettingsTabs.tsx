@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Database, FolderOpen, RotateCcw, ShieldCheck, Trash2, MapPin } from 'lucide-react';
+import { Database, FolderOpen, RotateCcw, ShieldCheck, Trash2, MapPin, FileJson, CalendarClock } from 'lucide-react';
 import { DeleteRecord, Btn, Field, Inp, Sel, Modal, ReasonDialog, Table, SearchInput, DateRange, Chip, useQuery, useAct, useDebounced, useToast, iso, statusChip } from '@/components/kit';
 import { call } from '@/lib/api';
 import { longDate } from '@/lib/format';
@@ -73,7 +73,23 @@ export function BackupTab() {
     <div className={`card p-5 flex items-center gap-4 ${d?.due ? 'border-amber-400' : ''}`}><Database size={30} className={d?.due ? 'text-amber-500' : 'text-emerald-600'} /><div className="flex-1"><div className="font-bold">{d?.lastBackupAt ? `Last backup: ${longDate(d.lastBackupAt.slice(0, 10))} (${d.daysSince} day${d.daysSince === 1 ? '' : 's'} ago)` : 'No backup has been taken yet'}</div><div className="text-sm text-muted">{d?.due ? 'A backup is due now. Take one before you close the day.' : `Next reminder after ${d?.reminderDays} days.`}</div></div></div>
     <div className="card p-5"><div className="font-bold mb-1">Back up</div><p className="text-sm text-muted mb-3">Saves a complete copy of all your data. Choose your USB drive to keep a copy away from this computer.</p>
       <div className="flex flex-wrap gap-2"><Btn kind="primary" disabled={busy} onClick={() => void run('backup:create')}><Database size={16} />Back up now…</Btn><Btn disabled={busy} onClick={async () => { const f = await call<string | null>('backup:chooseFolder'); if (f) setFolder(f); }}><FolderOpen size={16} />Choose USB / folder</Btn>{folder && <Btn disabled={busy} onClick={() => void run('backup:create', { toFolder: folder })}>Back up to {folder}</Btn>}</div></div>
-    <div className="card p-5"><div className="font-bold mb-1">Restore</div><p className="text-sm text-muted mb-3">Replaces all current data with a backup file. The file is checked first, a safety copy of today’s data is saved, and the software restarts.</p><Btn kind="danger" disabled={busy} onClick={() => void run('backup:restore')}><RotateCcw size={16} />Restore from backup…</Btn></div></div>;
+    <AutoBackupCard />
+    <div className="card p-5"><div className="font-bold mb-1">JSON backup (readable file)</div><p className="text-sm text-muted mb-3">The same data as plain JSON text. Useful to keep, move to another computer, or inspect. It contains users and settings, so keep it safe.</p>
+      <div className="flex flex-wrap gap-2"><Btn disabled={busy} onClick={() => void run('backup:exportJson')}><FileJson size={16} />Export JSON…</Btn><Btn kind="danger" disabled={busy} onClick={() => void run('backup:importJson')}><RotateCcw size={16} />Restore from JSON…</Btn></div></div>
+    <div className="card p-5"><div className="font-bold mb-1">Restore</div><p className="text-sm text-muted mb-3">Replaces all current data with a backup file. The file is checked first, a safety copy of today’s data is saved, and the software restarts.</p><Btn kind="danger" disabled={busy} onClick={() => void run('backup:restore')}><RotateCcw size={16} />Restore from backup…</Btn></div></div>
+}
+
+function AutoBackupCard() {
+  const q = useQuery<{ enabled: boolean; folder: string; keep: number; last: string | null; files: number }>('backup:autoStatus'); const toast = useToast(); const [busy, setBusy] = useState(false);
+  const d = q.data;
+  const go = async (ch: string, p?: unknown) => { setBusy(true); try { await call<any>(ch, p); q.reload(); if (ch === 'backup:autoNow') toast('Backup saved'); } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); } };
+  if (!d) return null;
+  return <div className="card p-5"><div className="flex items-center gap-2 font-bold mb-1"><CalendarClock size={18} />Automatic daily backup</div>
+    <p className="text-sm text-muted mb-3">Once a day the software saves a dated copy by itself (LED-ERP-auto-YYYY-MM-DD.db). Old copies are removed after the limit below. A copy is also taken before any Reset.</p>
+    <label className="flex items-center gap-2 text-sm mb-3"><input type="checkbox" checked={d.enabled} disabled={busy} onChange={(e) => void go('backup:autoSet', { enabled: e.target.checked })} />Back up automatically every day</label>
+    <div className="text-sm mb-1">Folder: <b className="break-all">{d.folder}</b></div>
+    <div className="text-sm text-muted mb-3">{d.last ? `Last automatic backup: ${new Date(d.last).toLocaleString()}` : 'No automatic backup yet'} · {d.files} saved file{d.files === 1 ? '' : 's'} · keeps the newest <Sel className="!inline-block !w-24 mx-1" value={d.keep} disabled={busy} onChange={(e) => void go('backup:autoSet', { keep: Number(e.target.value) })}>{[7, 14, 30, 60, 90, 180, 365].map((n) => <option key={n} value={n}>{n}</option>)}</Sel></div>
+    <div className="flex gap-2"><Btn disabled={busy} onClick={() => void go('backup:autoSet', { chooseFolder: true })}><FolderOpen size={16} />Change folder…</Btn><Btn disabled={busy} onClick={() => void go('backup:autoNow')}><Database size={16} />Back up now (into this folder)</Btn></div></div>;
 }
 
 export function AuditTab() {

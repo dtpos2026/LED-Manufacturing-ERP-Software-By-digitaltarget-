@@ -3,13 +3,14 @@ import { PrintBar } from '@/components/PrintBar';
 import { useAuth } from '@/lib/auth';
 import { Plus, ListTree, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
+import { ImportButton } from '@/components/ImportDialog';
 import { DeleteRecord, Btn, Field, Inp, Sel, Modal, Table, Toolbar, SearchInput, Chip, Stat, useQuery, useAct, useDebounced, rs, qty, toPaisa, iso, statusChip } from '@/components/kit';
 
 interface Item { id: number; sku: string; name: string; item_type: 'RAW' | 'MISC' | 'FINISHED'; unit: string; min_stock: number; is_active: number; qty: number; value: number; defective_qty: number; wattage?: number; warranty_months?: number; default_sale_price?: number }
 
 /** Raw/misc materials (Assembly Unit) or finished products with their BOM. */
 export default function Items({ mode }: { mode: 'materials' | 'products' }) {
-  const mat = mode === 'materials';
+  const mat = mode === 'materials'; const { can } = useAuth();
   const [q, setQ] = useState(''); const dq = useDebounced(q);
   const list = useQuery<Item[]>('items:list', { type: mat ? 'MATERIAL' : 'FINISHED', q: dq, all: true });
   const [edit, setEdit] = useState<Partial<Item> | null>(null); const [bom, setBom] = useState<Item | null>(null); const [led, setLed] = useState<Item | null>(null);
@@ -17,7 +18,7 @@ export default function Items({ mode }: { mode: 'materials' | 'products' }) {
   return (<>
     <PageTitle title={mat ? 'Raw Materials' : 'Products & BOM'} sub={mat ? 'Raw and miscellaneous materials kept in the Assembly Unit warehouse.' : 'Finished LED bulbs and the bill of materials used to make each one.'} />
     <div className="grid grid-cols-3 gap-4 mb-4"><Stat label="Items" value={rows.filter((r) => r.is_active).length} /><Stat label="Stock value (PKR)" value={rs(rows.reduce((s, r) => s + r.value, 0))} /><Stat label="Below minimum" value={low} tone={low ? 'red' : undefined} /></div>
-    <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search name or code" /><div className="flex-1" /><Btn kind="primary" onClick={() => setEdit({ item_type: mat ? 'RAW' : 'FINISHED' })}><Plus size={16} />New {mat ? 'material' : 'product'}</Btn></Toolbar>
+    <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search name or code" /><div className="flex-1" />{can(mat ? 'rawMaterials.manage' : 'products.manage') && <><ImportButton kind={mat ? 'rawMaterials' : 'products'} label={mat ? 'Raw materials' : 'Products'} onDone={list.reload} />{!mat && <ImportButton kind="bom" label="BOM recipes" onDone={list.reload} />}</>}<Btn kind="primary" onClick={() => setEdit({ item_type: mat ? 'RAW' : 'FINISHED' })}><Plus size={16} />New {mat ? 'material' : 'product'}</Btn></Toolbar>
     <Table<Item> rows={rows} empty={list.loading ? 'Loading…' : 'Nothing here yet.'} cols={[
       { h: 'Code', k: 'sku', w: 90 }, { h: 'Name', r: (r) => <b>{r.name}</b> }, { h: 'Type', r: (r) => <Chip tone={r.item_type === 'RAW' ? 'blue' : r.item_type === 'MISC' ? 'gray' : 'green'}>{r.item_type === 'RAW' ? 'Raw' : r.item_type === 'MISC' ? 'Misc' : 'Finished'}</Chip> },
       ...(mat ? [] : [{ h: 'Watt', r: (r: Item) => (r.wattage ? r.wattage + 'W' : '') }, { h: 'Warranty', r: (r: Item) => (r.warranty_months ? r.warranty_months + ' mo' : '') }, { h: 'Sale price', right: true, r: (r: Item) => rs(r.default_sale_price ?? 0) }]),
