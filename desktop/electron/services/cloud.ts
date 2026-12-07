@@ -28,7 +28,7 @@ export async function ipPlace(f: Fetch): Promise<Place> {
 
 export interface Dev { computerName: string; windowsVersion: string; appVersion: string; company: string; logo?: string }
 export async function reportDevice(post: Post, st: CloudState, dev: Dev, place: Place): Promise<void> {
-  await post('device.report', { deviceId: st.deviceId, computerName: dev.computerName.slice(0, 80), windowsVersion: dev.windowsVersion.slice(0, 80), appVersion: dev.appVersion.slice(0, 20), company: dev.company.slice(0, 120), logo: dev.logo,
+  await post('device.report', { deviceId: st.deviceId, computerName: dev.computerName.slice(0, 80), windowsVersion: dev.windowsVersion.slice(0, 80), appVersion: dev.appVersion.slice(0, 20), company: dev.company.slice(0, 120), ...(dev.logo ? { logo: dev.logo } : {}),
     consent: !!st.consent, lat: place.lat, lng: place.lng, accuracy: place.accuracy, source: place.source, city: place.city, country: place.country });
 }
 
