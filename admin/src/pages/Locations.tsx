@@ -8,8 +8,10 @@ import { useLive, tsMs, ago } from '@/lib/data';
 import { logActivity } from '@/lib/log';
 import { Empty, Pill, Title } from '@/components/ui';
 
-interface Dev { id: string; computerName?: string; company?: string; windowsVersion?: string; appVersion?: string; lat?: number; lng?: number; accuracy?: number; source?: string; city?: string; country?: string; lastSeen?: unknown }
-interface Pt { id: string; lat: number; lng: number; label: string; gps: boolean }
+interface Dev { id: string; computerName?: string; company?: string; windowsVersion?: string; appVersion?: string; lat?: number; lng?: number; accuracy?: number; source?: string; city?: string; country?: string; lastSeen?: unknown; logo?: string }
+interface Pt { id: string; lat: number; lng: number; label: string; gps: boolean; logo?: string; name: string }
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const initials = (t: string) => (t.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
 /** OpenStreetMap (free) with one marker per computer; the selected one is highlighted. Tiles load from tile.openstreetmap.org. */
 function MapView({ pts, selId, onPick }: { pts: Pt[]; selId?: string; onPick: (id: string) => void }) {
   const el = useRef<HTMLDivElement>(null); const map = useRef<L.Map | null>(null); const layer = useRef<L.LayerGroup | null>(null); const fitted = useRef(false);
@@ -23,7 +25,8 @@ function MapView({ pts, selId, onPick }: { pts: Pt[]; selId?: string; onPick: (i
     const m = map.current, g = layer.current; if (!m || !g) return; g.clearLayers();
     for (const p of pts) {
       const on = p.id === selId, c = p.gps ? '#16a34a' : '#ea580c';
-      L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: [on ? 26 : 18, on ? 26 : 18], html: `<div style="width:100%;height:100%;border-radius:50%;background:${c};border:3px solid #fff;box-shadow:0 0 0 ${on ? 3 : 1}px #3C096C"></div>` }) })
+      const z = on ? 46 : 38, inner = p.logo ? `<img src="${esc(p.logo)}" style="width:100%;height:100%;object-fit:contain;border-radius:50%;background:#fff"/>` : `<div style="width:100%;height:100%;border-radius:50%;background:#3C096C;color:#fff;display:grid;place-items:center;font:700 ${on ? 16 : 13}px sans-serif">${esc(initials(p.name))}</div>`;
+      L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: [z, z], iconAnchor: [z / 2, z / 2], html: `<div style="position:relative;width:100%;height:100%"><div style="width:100%;height:100%;border-radius:50%;border:3px solid ${c};box-shadow:0 0 0 ${on ? 3 : 1}px #3C096C,0 2px 6px rgba(0,0,0,.35);overflow:hidden;background:#fff">${inner}</div></div>` }) })
         .on('click', () => onPick(p.id)).bindTooltip(p.label).addTo(g);
     }
     if (!fitted.current && pts.length) { m.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng] as [number, number])), { maxZoom: 15, padding: [40, 40] }); fitted.current = true; }
@@ -47,5 +50,5 @@ export default function Locations() {
       <div className="card col-span-3 p-5 fade-up">{!cur || !has(cur) ? <Empty text={rows.length ? 'This computer has not shared a location (permission declined or offline).' : 'Select a computer.'} /> : (<>
         <div className="flex justify-between items-center mb-3"><div><h3 className="font-bold text-lg">{cur.company || cur.computerName}</h3><div className="text-xs text-muted">{cur.lat.toFixed(5)}, {cur.lng.toFixed(5)}{cur.accuracy ? ` · accuracy ±${cur.accuracy >= 1000 ? `${Math.round(cur.accuracy / 1000)} km` : `${Math.round(cur.accuracy)} m`}` : ''}</div></div>
           <div className="space-x-2"><a className="btn btn-ghost" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${cur.lat},${cur.lng}`}><MapPin size={15} className="inline mr-1" />Google Maps</a>{admin && <button className="btn btn-ghost !text-red-600" onClick={() => void del(cur)}>Remove</button>}</div></div>
-        <MapView pts={rows.filter(has).map((d) => ({ id: d.id, lat: d.lat, lng: d.lng, label: `${d.company || d.computerName || d.id.slice(0, 8)}${d.city ? ` · ${d.city}` : ''}`, gps: d.source === 'gps' }))} selId={cur.id} onPick={setSel} /></>)}</div></div></>);
+        <MapView pts={rows.filter(has).map((d) => ({ id: d.id, lat: d.lat, lng: d.lng, label: `${d.company || d.computerName || d.id.slice(0, 8)}${d.city ? ` · ${d.city}` : ''}`, gps: d.source === 'gps', logo: d.logo || undefined, name: d.company || d.computerName || '?' }))} selId={cur.id} onPick={setSel} /></>)}</div></div></>);
 }

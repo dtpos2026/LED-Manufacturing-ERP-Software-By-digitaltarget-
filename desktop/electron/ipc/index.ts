@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
 import os from 'node:os';
 import cloudConfig from '../../cloud.config.json';
 import * as LIC from '../services/license';
@@ -156,7 +156,12 @@ export function registerIpc(db: Db, opts: Opts): void {
   // --- Digital Target cloud link (support chat + device location). No ERP data is ever sent. ---
   const stateFile = path.join(path.dirname(opts.dbPath), 'cloud-state.json'); const cst = CL.loadState(stateFile); const saveCst = (x: CL.CloudState) => CL.saveState(stateFile, x);
   const cf = fetch as unknown as CL.Fetch;
-  const dev = (): CL.Dev => ({ computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}`, appVersion: app.getVersion(), company: (db.prepare('SELECT name FROM company_settings WHERE id=1').get() as { name?: string } | undefined)?.name ?? '' });
+  const smallLogo = (): string | undefined => {   // a 64 px copy of the company logo, so the panel map can show whose software it is
+    try { const l = (db.prepare('SELECT logo_path l FROM company_settings WHERE id=1').get() as { l?: string } | undefined)?.l; if (!l?.startsWith('data:image/')) return undefined;
+      const img = nativeImage.createFromDataURL(l); if (img.isEmpty()) return undefined; const { width, height } = img.getSize(); const k = 64 / Math.max(width, height, 1);
+      const out = 'data:image/png;base64,' + img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'best' }).toPNG().toString('base64'); return out.length <= 12000 ? out : undefined; } catch { return undefined; }
+  };
+  const dev = (): CL.Dev => ({ logo: smallLogo(),  computerName: os.hostname(), windowsVersion: `${os.type()} ${os.release()}`, appVersion: app.getVersion(), company: (db.prepare('SELECT name FROM company_settings WHERE id=1').get() as { name?: string } | undefined)?.name ?? '' });
   native('support:send', null, (p) => CL.sendMessage(callApp, cst, dev(), String(p?.text ?? ''), saveCst));
   native('support:thread', null, async () => ({ messages: await CL.readThread(callApp, cst, saveCst) }));
   native('support:clear', null, async () => { cst.clearedAt = Date.now(); saveCst(cst); return true; });   // hides the chat on this computer only

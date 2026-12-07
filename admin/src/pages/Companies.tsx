@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { DEFAULT_THEME, ERP_MODULES } from '@dt/contracts';
 import { Link } from 'react-router-dom';
-import { Archive, ArchiveRestore, Pencil, Plus, Search } from 'lucide-react';
+import { Archive, ArchiveRestore, KeyRound, Pencil, Plus, Search } from 'lucide-react';
+import { CompanyResetModal } from '@/components/ResetPassword';
 import { supabase } from '@/supabase';
 import { can, useAuth } from '@/auth';
 import { useLive, tsMs } from '@/lib/data';
@@ -19,7 +20,7 @@ export default function Companies() {
   const { rows, loading, error } = useLive<Company>('companies', { order: 'created_at' });
   const [q, setQ] = useState(''); const [showArchived, setShowArchived] = useState(false);
   const [form, setForm] = useState<{ id?: string; data: typeof blank } | null>(null);
-  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [reset, setReset] = useState<Company | null>(null);
 
   const list = useMemo(() => rows.filter((c) => c.archived === showArchived && `${c.name} ${c.owner} ${c.city} ${c.email}`.toLowerCase().includes(q.toLowerCase())), [rows, q, showArchived]);
 
@@ -62,10 +63,11 @@ export default function Companies() {
             <td className="px-5 py-3"><Link to={`/companies/${c.id}`} className="font-semibold text-brand-2 hover:underline">{c.name}</Link><div className="text-xs text-muted font-mono">{c.companyId}</div></td><td>{c.owner || '-'}</td>
             <td><div>{c.phone || '-'}</div><div className="text-xs text-muted">{c.email}</div></td><td>{c.city || '-'}</td><td>{c.productName || '-'}</td>
             <td>{tsMs(c.createdAt) ? new Date(tsMs(c.createdAt)).toLocaleDateString('en-GB') : '-'}</td><td><Pill tone={c.archived ? 'grey' : 'green'}>{c.archived ? 'Archived' : 'Active'}</Pill></td>
-            <td className="pr-5 text-right whitespace-nowrap">{editable && <><button className="btn btn-ghost !px-2.5 !py-1.5 mr-2" title="Edit" onClick={() => { setErr(''); setForm({ id: c.id, data: { name: c.name, owner: c.owner ?? '', phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '', city: c.city ?? '', country: c.country ?? '', productName: c.productName ?? '' } }); }}><Pencil size={15} /></button>
+            <td className="pr-5 text-right whitespace-nowrap">{editable && <><button className="btn btn-ghost !px-2.5 !py-1.5 mr-2" title="Password / PIN reset" onClick={() => setReset(c)}><KeyRound size={15} /></button><button className="btn btn-ghost !px-2.5 !py-1.5 mr-2" title="Edit" onClick={() => { setErr(''); setForm({ id: c.id, data: { name: c.name, owner: c.owner ?? '', phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '', city: c.city ?? '', country: c.country ?? '', productName: c.productName ?? '' } }); }}><Pencil size={15} /></button>
               <button className="btn btn-ghost !px-2.5 !py-1.5" title={c.archived ? 'Restore' : 'Archive'} onClick={() => toggleArchive(c)}>{c.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}</button>
               <button className="btn btn-ghost !px-2.5 !py-1.5 !text-red-600" title="Delete permanently" onClick={() => void del(c)}>Delete</button></>}</td></tr>))}</tbody></table>)}
     </div>
+    {reset && <CompanyResetModal companyId={reset.id} name={reset.name} onClose={() => setReset(null)} />}
     {form && <Modal title={form.id ? 'Edit Company' : 'Add Company'} onClose={() => setForm(null)}>
       <form onSubmit={save} className="grid grid-cols-2 gap-4">
         <div className="col-span-2"><Field label="Company name *"><input className="input" value={form.data.name} onChange={set('name')} autoFocus /></Field></div>

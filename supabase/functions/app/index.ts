@@ -1,7 +1,7 @@
 // Public endpoint used by the Windows app: licence check, support chat and device heartbeat.
 // Deployed with verify_jwt=false. It never reveals whether a licence key exists, and the tables stay closed to the public (RLS).
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { createHash, createPrivateKey, sign as edSign } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, sign as edSign } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -95,6 +95,7 @@ async function report(r: Record<string, unknown>) {
   const deviceId = hex32(r.deviceId, 'device'), now = Date.now(), consent = r.consent === true;
   const num = (v: unknown, a: number, b: number) => (typeof v === 'number' && v >= a && v <= b ? v : null);
   const row: Record<string, unknown> = { device_id: deviceId, company_name: String(r.company ?? '').slice(0, 120), computer_name: String(r.computerName ?? '').slice(0, 80), app_version: String(r.appVersion ?? '').slice(0, 20), windows_version: String(r.windowsVersion ?? '').slice(0, 80), consent, last_seen: now };
+  if (typeof r.logo === 'string') row.logo = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.logo) && r.logo.length <= 12000 ? r.logo : null;
   if (consent) Object.assign(row, { source: r.source === 'gps' ? 'gps' : r.source === 'ip' ? 'ip' : 'none', accuracy: num(r.accuracy, 0, 1e8), lat: num(r.lat, -90, 90), lon: num(r.lng, -180, 180), city: String(r.city ?? '').slice(0, 80) || null, country: String(r.country ?? '').slice(0, 80) || null });
   else Object.assign(row, { source: 'none', accuracy: null, lat: null, lon: null, city: null, country: null });
   const { data: ex } = await db.from('app_devices').select('device_id').eq('device_id', deviceId).maybeSingle();
@@ -103,7 +104,13 @@ async function report(r: Record<string, unknown>) {
   return { ok: true };
 }
 
-const FNS: Record<string, (r: Record<string, unknown>, ip?: string) => Promise<unknown>> = { verifyLicense, 'support.send': supportSend, 'support.thread': supportThread, 'device.report': report };
+/** The PUBLIC half of the licence key (public by nature). The Windows build fetches it so a build never ships without licence checking. */
+async function publicKey() {
+  const pem = (Deno.env.get('LICENSE_SIGNING_KEY') ?? '').replace(/\\n/g, '\n').trim();
+  if (!pem) throw new Bad('SERVER SETUP: the licence signing key (LICENSE_SIGNING_KEY) is not set in Supabase yet.');
+  try { return { publicKey: createPublicKey(createPrivateKey(pem)).export({ type: 'spki', format: 'pem' }).toString() }; } catch { throw new Bad('SERVER SETUP: the licence signing key in Supabase is not valid.'); }
+}
+const FNS: Record<string, (r: Record<string, unknown>, ip?: string) => Promise<unknown>> = { publicKey, verifyLicense, 'support.send': supportSend, 'support.thread': supportThread, 'device.report': report };
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });

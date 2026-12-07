@@ -1,7 +1,7 @@
 {
   "supabaseUrl": "https://uxudgunabtlugubnswkj.supabase.co",
   "productId": "led-erp",
-  "licensePublicKey": "",
+  "licensePublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAQvUqDJfsUgymlG90WwvZQ+fJtvoB2X8aRkDnwjkHgSc=\n-----END PUBLIC KEY-----\n",
   "syncMinutes": 5,
   "realtimeKey": "sb_publishable_o5rjISygC-LZd9dwmCkCBA_KRikFKvA"
 }

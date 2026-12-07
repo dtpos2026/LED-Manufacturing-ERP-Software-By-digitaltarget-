@@ -4,6 +4,7 @@ import { useAuth } from '@/auth';
 import { useLive, tsMs, isOnline } from '@/lib/data';
 import { callFn } from '@/lib/fn';
 import { Empty, Pill, Title, FunctionsNotice } from '@/components/ui';
+import { approveReset } from '@/components/ResetPassword';
 
 interface Dev { id: string; companyId: string; computerName?: string; windowsVersion?: string; appVersion?: string; status: string; firstSeen?: number; lastSeen?: unknown; statusReason?: string }
 interface Co { id: string; name: string }
@@ -25,5 +26,6 @@ export default function Devices() {
           <td><Pill tone={isOnline(tsMs(d.lastSeen)) ? 'green' : 'grey'}>{isOnline(tsMs(d.lastSeen)) ? 'Online' : 'Offline'}</Pill></td><td>{tsMs(d.lastSeen) ? new Date(tsMs(d.lastSeen)).toLocaleString('en-GB') : '-'}</td><td><Pill tone={t(d.status)}>{d.status}</Pill>{d.statusReason && <div className="text-xs text-muted">{d.statusReason}</div>}</td>
           <td className="pr-5 text-right whitespace-nowrap space-x-1">{admin && (d.status === 'active' ? <button className="btn btn-ghost !px-2.5 !py-1.5" onClick={() => set(d, 'blocked')}>Block</button> : d.status !== 'removed' || true ? <button className="btn btn-ghost !px-2.5 !py-1.5" onClick={() => set(d, 'active')}>Allow</button> : null)}
             {admin && <button className="btn btn-ghost !px-2.5 !py-1.5 !text-red-600" onClick={async () => { if (!confirm(`DELETE ${d.computerName ?? 'this computer'} permanently?\n\nIt is erased from the panel and loses access. This cannot be undone.`)) return; try { await callFn('deleteDevice', { deviceId: d.id }); setMsg('Device deleted.'); } catch (e) { setMsg((e as Error).message); } }}>Delete</button>}
+            {admin && <button className="btn btn-ghost !px-2.5 !py-1.5" onClick={async () => { const m = await approveReset(d.id, d.computerName); if (m) setMsg(m); }}>Reset password</button>}
             {admin && d.status !== 'removed' && <button className="btn btn-ghost !px-2.5 !py-1.5 !text-red-600" onClick={() => set(d, 'removed')}>Remove</button>}</td></tr>))}</tbody></table>)}</div></>);
 }

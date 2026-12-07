@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 - Licence always enforced, reset from Companies, logo on the map
+- Fix: after extracting a new ZIP the software could open WITHOUT asking for a licence (the licence public key in cloud.config.json was blank, so no licence check, no device registration, no live link). The public key is now stored in the repo and every build also fetches it from the server automatically; a build with no key is refused.
+- Panel: Companies page has a key button to approve a password / PIN reset for any of the company's computers; Devices page has Reset password per computer.
+- Panel map: each pin now shows the company's logo (initials if no logo) and the company name.
+- The software sends a small copy of its company logo with the location report.
+
 ## 1.3.9 - Super Admin panel sign-in
 - The panel now has the project address and public key built in, so a build made without admin/.env.local still connects to the right server (a missing file made every sign-in fail).
 - The sign-in screen now says the real reason (wrong email/password, server not reachable, or other error) instead of always "Invalid email or password".
