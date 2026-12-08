@@ -59,3 +59,12 @@ describe('restoring a backup made on another computer', () => {
     expect(v('device_id')).toBe('COMP-B'); expect(v('license_signed')).toBe('LIC-B'); expect(v('company_id')).toBeUndefined(); expect(v('schema_ready')).toBe('1');
   });
 });
+
+describe('sign-in user list', () => {
+  it('lists active users by name only (no hashes), disabled users are hidden', async () => {
+    const { signInChoices, saveUser } = await import('../electron/services/auth');
+    const db = mkdb(tmp()); saveUser(db, ctx, { username: 'ali', fullName: 'Ali Raza', roleId: 2, password: 'AliPass123' }); saveUser(db, ctx, { username: 'gone', fullName: 'Gone User', roleId: 2, password: 'GonePass123', isActive: false });
+    const l = signInChoices(db); expect(l.map((u) => u.username)).toContain('ali'); expect(l.map((u) => u.username)).not.toContain('gone');
+    expect(JSON.stringify(l)).not.toMatch(/hash|salt|scrypt/i); expect(Object.keys(l[0]).sort()).toEqual(['fullName', 'hasPin', 'role', 'username']);
+  });
+});

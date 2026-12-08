@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.3 - Choose your name at sign-in
+- The sign-in screen now shows every active user (name and role) as cards. Pick yours and type only the password (or the 4-digit PIN if you set one). "Change user" / "Not you?" goes back to the list; the last user who signed in is shown first. A computer with a single user skips the list.
+- The list shows names only, never passwords or any secret.
+
 ## 1.4.2 - Same computer is recognised after clearing app data; new computers need approval
 - A computer now gets its licence id from the computer itself (Windows MachineGuid, hashed), so clearing the app data and entering the same licence key again gives the SAME computer back: no new licence, no extra computer used.
 - A further computer on a licence is sent to the owner as "Pending". It cannot run the software until Approve is pressed on the panel Devices page; it then opens by itself within seconds. The first computer of a licence is accepted automatically. (Needs the `app` server function from this version to be deployed.)

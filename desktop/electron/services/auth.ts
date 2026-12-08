@@ -126,3 +126,5 @@ export function resetOwnerPassword(db: Db, username: string, newPassword: string
   clearFail(db, u.username.toLowerCase()); clearFail(db, 'pin:' + u.username.toLowerCase()); audit(db, { userId: u.id, username: u.username }, 'user.passwordResetApproved', 'users', u.id);
 }
 export const ownerNames = (db: Db) => all<{ username: string }>(db, 'SELECT username FROM users WHERE role_id=1 AND is_active=1 ORDER BY id').map((r) => r.username);
+
+export const signInChoices = (db: Db) => all<{ username: string; fullName: string; role: string; hasPin: number }>(db, 'SELECT u.username username, u.full_name fullName, r.name role, (u.pin_hash IS NOT NULL) hasPin FROM users u JOIN roles r ON r.id=u.role_id WHERE u.is_active=1 ORDER BY u.role_id, u.full_name COLLATE NOCASE LIMIT 60').map((u) => ({ ...u, hasPin: !!u.hasPin }));
