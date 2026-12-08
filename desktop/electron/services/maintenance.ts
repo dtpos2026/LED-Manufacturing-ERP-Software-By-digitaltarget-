@@ -83,12 +83,12 @@ export function wipe(db: Db, ctx: Ctx, scope: Scope): void {
 import * as S from './sales';
 import * as B from './purchases';
 import * as M from './production';
-interface Kind { table: string; children: [string, string][]; stock: string[]; undo: (db: Db, ctx: Ctx, id: number) => void; blockers?: [string, string, string][]; label: string }
+interface Kind { table: string; children: [string, string][]; stock: string[]; undo: (db: Db, ctx: Ctx, id: number) => void; blockers?: [string, string, string][]; label: string; jeType?: string }
 const WHY = 'Deleted by user';
 const KINDS: Record<string, Kind> = {
   sale: { label: 'invoice', table: 'sales_invoices', children: [['sales_items', 'invoice_id']], stock: ['SALE'], undo: (db, c, id) => S.reverseSale(db, c, id, WHY),
     blockers: [['sales_returns', 'original_invoice_id', 'a sales return'], ['replacement_records', 'original_invoice_id', 'a replacement'], ['warranty_claims', 'invoice_id', 'a warranty claim'], ['receipts', 'sales_invoice_id', 'a payment receipt']] },
-  purchase: { label: 'purchase', table: 'purchase_invoices', children: [['purchase_items', 'invoice_id']], stock: ['PURCHASE'], undo: (db, c, id) => B.reversePurchase(db, c, id, WHY), blockers: [['payments', 'purchase_invoice_id', 'a payment voucher']] },
+  purchase: { label: 'purchase', jeType: 'PURCHASE', table: 'purchase_invoices', children: [['purchase_items', 'invoice_id']], stock: ['PURCHASE'], undo: (db, c, id) => B.reversePurchase(db, c, id, WHY), blockers: [['payments', 'purchase_invoice_id', 'a payment voucher']] },
   production: { label: 'production run', table: 'production_orders', children: [['production_consumption', 'order_id'], ['production_costs', 'order_id']], stock: ['PRODUCTION_CONSUME', 'PRODUCTION_OUTPUT'], undo: (db, c, id) => M.reverseProduction(db, c, id, WHY) },
   expense: { label: 'expense', table: 'expenses', children: [], stock: [], undo: (db, c, id) => B.reverseExpense(db, c, id, WHY) },
   receipt: { label: 'receipt', table: 'receipts', children: [], stock: [], undo: (db, c, id) => B.reverseVoucher(db, c, 'RECEIPT', id, WHY) },
@@ -103,9 +103,11 @@ export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
   if (doc.status !== 'REVERSED') k.undo(db, ctx, id);            // restores stock / books; a shortage (e.g. the stock was already used) stops the delete with a clear message
   const je = new Set<number>(); if (doc.journal_entry_id) je.add(doc.journal_entry_id);
   for (const r of all<{ id: number }>(db, 'SELECT id FROM journal_entries WHERE id>?', maxJe)) je.add(r.id);
+  if (k.jeType) for (const r of all<{ id: number }>(db, 'SELECT id FROM journal_entries WHERE ref_type=? AND ref_id=?', k.jeType, id)) je.add(r.id);   // an edited document leaves earlier cancelled entries behind
   for (const r of all<{ id: number }>(db, `SELECT id FROM journal_entries WHERE reversal_of IN (${[...je].join(',') || 0})`)) je.add(r.id);
   const st = new Set<number>(all<{ id: number }>(db, 'SELECT id FROM stock_transactions WHERE id>?', maxSt).map((r) => r.id));
   if (k.stock.length) for (const r of all<{ id: number }>(db, `SELECT id FROM stock_transactions WHERE ref_id=? AND ref_type IN (${k.stock.map((s) => `'${s}'`).join(',')})`, id)) st.add(r.id);
+  if (k.jeType && doc.invoice_no) for (const r of all<{ id: number }>(db, "SELECT id FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=? AND note=?", id, `Reversal of ${doc.invoice_no}`)) st.add(r.id);   // stock taken out when the purchase was edited
   for (const r of all<{ id: number }>(db, `SELECT id FROM stock_transactions WHERE reversal_of IN (${[...st].join(',') || 0})`)) st.add(r.id);
   db.exec('PRAGMA defer_foreign_keys = ON');
   const trig = all<{ name: string; sql: string }>(db, "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('stock_transactions','journal_entries','journal_entry_lines')");

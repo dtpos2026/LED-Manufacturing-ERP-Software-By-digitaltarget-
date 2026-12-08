@@ -35,7 +35,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.5', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.6', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -98,6 +98,7 @@ export const registry: Record<string, Entry> = {
   'purchases:list': R('purchases.manage', ({ db }, p) => B.listPurchases(db, ...rng(p), p?.supplierId)),
   'purchases:get': R('purchases.manage', ({ db }, p) => B.getPurchase(db, num(p?.id))),
   'purchases:create': W('purchases.manage', ({ db }, p, c) => B.createPurchase(db, c, p)),
+  'purchases:update': W('purchases.manage', ({ db }, p, c) => B.updatePurchase(db, c, num(p?.id), p?.data)),
   'purchases:reverse': W('transactions.reverse', ({ db }, p, c) => B.reversePurchase(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
   'payments:create': W('accounts.post', ({ db }, p, c) => B.paySupplier(db, c, p)),
   'receipts:create': W('accounts.post', ({ db }, p, c) => B.receiveFromCustomer(db, c, p)),

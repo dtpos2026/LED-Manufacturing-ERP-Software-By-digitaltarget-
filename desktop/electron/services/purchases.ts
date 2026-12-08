@@ -11,9 +11,8 @@ const PurchaseIn = z.object({
 });
 const status = (paid: number, total: number) => (paid <= 0 ? 'UNPAID' : paid >= total ? 'PAID' : 'PARTIAL');
 
-/** Purchase of raw/misc material into the Assembly Unit. Freight is spread over lines in proportion to value so it lands in item cost. */
-export function createPurchase(db: Db, ctx: Ctx, input: unknown): number {
-  const p = PurchaseIn.parse(input), date = p.date ?? today();
+type PIn = z.infer<typeof PurchaseIn>;
+function prepare(db: Db, p: PIn) {
   if (!one(db, 'SELECT 1 FROM suppliers WHERE id=? AND is_active=1', p.supplierId)) throw new AppError('NO_SUPPLIER', 'Select a valid supplier');
   const lines = p.lines.map((l) => {
     const it = one<any>(db, 'SELECT item_type, name FROM items WHERE id=? AND is_active=1', l.itemId);
@@ -25,9 +24,10 @@ export function createPurchase(db: Db, ctx: Ctx, input: unknown): number {
   if (p.method === 'CREDIT' && p.paid > 0) throw new AppError('METHOD', 'Choose Cash or Bank for the paid amount');
   let left = p.freight;
   lines.forEach((l, i) => { l.alloc = i === lines.length - 1 ? left : Math.floor((p.freight * l.amount) / (subtotal || 1)); left -= l.alloc; });
-  const no = nextNo(db, 'purchase');
-  const id = lastId(run(db, 'INSERT INTO purchase_invoices(invoice_no,supplier_invoice_ref,supplier_id,invoice_date,subtotal,freight,total,paid_amount,payment_method,bank_account_id,payment_status,notes,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    no, p.supplierRef ?? null, p.supplierId, date, subtotal, p.freight, total, p.paid, p.paid > 0 ? p.method : 'CREDIT', p.bankAccountId ?? null, status(p.paid, total), p.notes ?? null, ctx.userId));
+  return { lines, subtotal, total };
+}
+/** Writes the lines, the stock-in and the journal of a purchase (used by create and by edit). */
+function postBody(db: Db, ctx: Ctx, id: number, no: string, p: PIn, date: string, lines: ReturnType<typeof prepare>['lines'], total: number): void {
   const wh = warehouseId(db, 'ASSEMBLY');
   for (const l of lines) {
     run(db, 'INSERT INTO purchase_items(invoice_id,item_id,qty,rate,amount,freight_alloc) VALUES (?,?,?,?,?,?)', id, l.itemId, l.qty, l.rate, l.amount, l.alloc);
@@ -38,7 +38,52 @@ export function createPurchase(db: Db, ctx: Ctx, input: unknown): number {
     { account: '1200', debit: total }, { account: '2000', credit: total, party },
     ...(p.paid > 0 ? [{ account: '2000', debit: p.paid, party }, { account: cashAccount(db, p.method as 'CASH' | 'BANK', p.bankAccountId), credit: p.paid }] : []) ] });
   run(db, 'UPDATE purchase_invoices SET journal_entry_id=? WHERE id=?', j, id);
+}
+
+/** Purchase of raw/misc material into the Assembly Unit. Freight is spread over lines in proportion to value so it lands in item cost. */
+export function createPurchase(db: Db, ctx: Ctx, input: unknown): number {
+  const p = PurchaseIn.parse(input), date = p.date ?? today();
+  const { lines, subtotal, total } = prepare(db, p);
+  const no = nextNo(db, 'purchase');
+  const id = lastId(run(db, 'INSERT INTO purchase_invoices(invoice_no,supplier_invoice_ref,supplier_id,invoice_date,subtotal,freight,total,paid_amount,payment_method,bank_account_id,payment_status,notes,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    no, p.supplierRef ?? null, p.supplierId, date, subtotal, p.freight, total, p.paid, p.paid > 0 ? p.method : 'CREDIT', p.bankAccountId ?? null, status(p.paid, total), p.notes ?? null, ctx.userId));
+  postBody(db, ctx, id, no, p, date, lines, total);
   audit(db, ctx, 'purchase.create', 'purchase_invoices', id, { no, total });
+  return id;
+}
+
+/** Takes a posted purchase back out of stock and books (shared by reverse and edit). */
+function unpost(db: Db, ctx: Ctx, p: any, reason: string, date: string): number {
+  const wh = warehouseId(db, 'ASSEMBLY'); let removed = 0;
+  for (const l of all<any>(db, 'SELECT * FROM purchase_items WHERE invoice_id=?', p.id)) {
+    const c = stockOut(db, { date, wh, item: l.item_id, qty: l.qty, refType: 'REVERSAL', refId: p.id, note: `Reversal of ${p.invoice_no}` });
+    removed += Math.round(l.qty * c);
+  }
+  const jr = reverseJournal(db, ctx, p.journal_entry_id, date, reason);
+  // The cost removed from stock can differ slightly from the original value if the average moved; the difference is booked, not hidden.
+  const diff = p.total - removed;
+  if (diff !== 0) postJournal(db, ctx, { date, description: `Cost variance on reversal of ${p.invoice_no}`, refType: 'PURCHASE', refId: p.id, lines: [{ account: '5300', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }, { account: '1200', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }] });
+  return jr;
+}
+
+/**
+ * Edit a posted purchase (wrong qty / rate / supplier / date...). The old stock-in and entry are cancelled and the corrected ones posted, under the SAME invoice number.
+ * "Paid now" is the amount paid with the invoice itself; payments made later (Pay supplier) are kept and counted on top.
+ */
+export function updatePurchase(db: Db, ctx: Ctx, id: number, input: unknown): number {
+  const p = PurchaseIn.parse(input), old = one<any>(db, 'SELECT * FROM purchase_invoices WHERE id=?', id);
+  if (!old || old.status !== 'POSTED') throw new AppError('NOT_EDITABLE', 'Only a posted purchase can be edited');
+  const later = one<{ v: number }>(db, "SELECT COALESCE(SUM(amount),0) v FROM payments WHERE purchase_invoice_id=? AND status='POSTED'", id)!.v;
+  const date = p.date ?? old.invoice_date;
+  const { lines, subtotal, total } = prepare(db, p);
+  if (p.paid + later > total) throw new AppError('OVERPAID', `Payments already made against this invoice (PKR ${((p.paid + later) / 100).toLocaleString('en-PK')}) are more than the new total. Lower the "Paid now", or reverse a payment first.`);
+  unpost(db, ctx, old, `Edited ${old.invoice_no}`, today());
+  run(db, 'DELETE FROM purchase_items WHERE invoice_id=?', id);
+  run(db, 'UPDATE purchase_invoices SET supplier_invoice_ref=?, supplier_id=?, invoice_date=?, subtotal=?, freight=?, total=?, paid_amount=?, payment_method=?, bank_account_id=?, payment_status=?, notes=? WHERE id=?',
+    p.supplierRef ?? null, p.supplierId, date, subtotal, p.freight, total, p.paid + later, p.paid > 0 ? p.method : old.payment_method === 'CREDIT' ? 'CREDIT' : old.payment_method, p.bankAccountId ?? null, status(p.paid + later, total), p.notes ?? null, id);
+  postBody(db, ctx, id, old.invoice_no, p, date, lines, total);
+  if (old.supplier_id !== p.supplierId) run(db, 'UPDATE payments SET supplier_id=? WHERE purchase_invoice_id=?', p.supplierId, id);
+  audit(db, ctx, 'purchase.edit', 'purchase_invoices', id, { no: old.invoice_no, before: old.total, after: total });
   return id;
 }
 
@@ -48,7 +93,8 @@ export function listPurchases(db: Db, from?: string, to?: string, supplierId?: n
 export function getPurchase(db: Db, id: number) {
   const h = one<any>(db, 'SELECT p.*, s.name supplier_name FROM purchase_invoices p JOIN suppliers s ON s.id=p.supplier_id WHERE p.id=?', id);
   if (!h) return null;
-  return { ...h, lines: all(db, 'SELECT l.*, i.name, i.sku, i.unit FROM purchase_items l JOIN items i ON i.id=l.item_id WHERE l.invoice_id=?', id) };
+  const later = one<{ v: number }>(db, "SELECT COALESCE(SUM(amount),0) v FROM payments WHERE purchase_invoice_id=? AND status='POSTED'", id)!.v;
+  return { ...h, later_paid: later, lines: all(db, 'SELECT l.*, i.name, i.sku, i.unit FROM purchase_items l JOIN items i ON i.id=l.item_id WHERE l.invoice_id=?', id) };
 }
 
 /** Controlled reversal: stock leaves again, journal is mirrored, invoice flagged REVERSED. Nothing is deleted. */
@@ -57,15 +103,7 @@ export function reversePurchase(db: Db, ctx: Ctx, id: number, reason: string, da
   const p = one<any>(db, 'SELECT * FROM purchase_invoices WHERE id=?', id);
   if (!p || p.status === 'REVERSED') throw new AppError('ALREADY_REVERSED', 'Purchase is missing or already reversed');
   if (one(db, "SELECT 1 FROM payments WHERE purchase_invoice_id=? AND status='POSTED'", id)) throw new AppError('HAS_PAYMENTS', 'Reverse the payment vouchers linked to this invoice first');
-  const wh = warehouseId(db, 'ASSEMBLY'); let removed = 0;
-  for (const l of all<any>(db, 'SELECT * FROM purchase_items WHERE invoice_id=?', id)) {
-    const c = stockOut(db, { date, wh, item: l.item_id, qty: l.qty, refType: 'REVERSAL', refId: id, note: `Reversal of ${p.invoice_no}` });
-    removed += Math.round(l.qty * c);
-  }
-  const jr = reverseJournal(db, ctx, p.journal_entry_id, date, reason);
-  // The cost removed from stock can differ slightly from the original value if the average moved; the difference is booked, not hidden.
-  const diff = p.total - removed;
-  if (diff !== 0) postJournal(db, ctx, { date, description: `Cost variance on reversal of ${p.invoice_no}`, refType: 'PURCHASE', refId: id, lines: [{ account: '5300', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }, { account: '1200', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }] });
+  const jr = unpost(db, ctx, p, reason, date);
   run(db, "UPDATE purchase_invoices SET status='REVERSED' WHERE id=?", id);
   audit(db, ctx, 'purchase.reverse', 'purchase_invoices', id, { reason, journal: jr });
 }

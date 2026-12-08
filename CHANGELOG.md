@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.6 - Edit purchases; pay a supplier against an invoice
+- Purchases can now be edited (wrong quantity, rate, supplier, date, freight...). Open the purchase and press Edit. The invoice number stays, stock and accounts are corrected automatically, and payments made later are kept.
+- Pay supplier now asks "Against invoice": pick the invoice and it turns Paid/Partial. The invoice screen also has a "Pay balance" button. Leave it on account only for advances.
+- Deleting a purchase that was edited now leaves no trace.
+
 ## 1.4.5 - Dashboard production accuracy
 - "Today" now follows this computer's clock. Before, it used UTC, so in Pakistan work entered between midnight and 5 am was missing from today's numbers.
 - New Production strip on every dashboard: Produced, Sold, Returned, In stock now, Defective for the chosen period, plus made / sold / left per product.
