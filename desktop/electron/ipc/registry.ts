@@ -35,7 +35,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.6', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.7', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -102,6 +102,8 @@ export const registry: Record<string, Entry> = {
   'purchases:reverse': W('transactions.reverse', ({ db }, p, c) => B.reversePurchase(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
   'payments:create': W('accounts.post', ({ db }, p, c) => B.paySupplier(db, c, p)),
   'receipts:create': W('accounts.post', ({ db }, p, c) => B.receiveFromCustomer(db, c, p)),
+  'vouchers:update': W('accounts.post', ({ db }, p, c) => B.updateVoucher(db, c, p?.kind === 'RECEIPT' ? 'RECEIPT' : 'PAYMENT', num(p?.id), p?.data)),
+  'vouchers:invoices': R('accounts.view', ({ db }, p) => B.openInvoices(db, p?.kind === 'RECEIPT' ? 'RECEIPT' : 'PAYMENT', num(p?.partyId), p?.keepId ? num(p.keepId) : undefined)),
   'vouchers:reverse': W('transactions.reverse', ({ db }, p, c) => B.reverseVoucher(db, c, p?.kind === 'RECEIPT' ? 'RECEIPT' : 'PAYMENT', num(p?.id), str(p?.reason, 'A reason is required'))),
   'vouchers:list': R('accounts.view', ({ db }, p) => ({
     payments: all(db, "SELECT v.*, s.name party FROM payments v JOIN suppliers s ON s.id=v.supplier_id WHERE (? IS NULL OR v.voucher_date>=?) AND (? IS NULL OR v.voucher_date<=?) ORDER BY v.id DESC", ...[p?.from ?? null, p?.from ?? null, p?.to ?? null, p?.to ?? null]),

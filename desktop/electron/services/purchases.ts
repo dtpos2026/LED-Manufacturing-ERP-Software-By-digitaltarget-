@@ -142,6 +142,34 @@ export function receiveFromCustomer(db: Db, ctx: Ctx, input: unknown): number {
   audit(db, ctx, 'receipt.create', 'receipts', id, { no, amount: v.amount });
   return id;
 }
+/**
+ * Edit a posted payment / receipt voucher (amount, date, cash or bank, the invoice it settles, notes). The voucher number stays;
+ * the old entry is cancelled, the invoice balance re-worked and the corrected entry posted.
+ */
+export function updateVoucher(db: Db, ctx: Ctx, kind: 'PAYMENT' | 'RECEIPT', id: number, input: unknown): number {
+  const pay = kind === 'PAYMENT', t = pay ? 'payments' : 'receipts', partyCol = pay ? 'supplier_id' : 'customer_id', invCol = pay ? 'purchase_invoice_id' : 'sales_invoice_id';
+  const v = VoucherIn.parse(input), old = one<any>(db, `SELECT * FROM ${t} WHERE id=?`, id), date = v.date ?? old?.voucher_date;
+  if (!old || old.status !== 'POSTED') throw new AppError('NOT_EDITABLE', 'Only a posted voucher can be edited');
+  if (!one(db, `SELECT 1 FROM ${pay ? 'suppliers' : 'customers'} WHERE id=?`, v.partyId)) throw new AppError('NO_PARTY', pay ? 'Select a valid supplier' : 'Select a valid customer');
+  const invTable = pay ? 'purchase_invoices' : 'sales_invoices', invParty = pay ? 'supplier_id' : 'customer_id';
+  if (old[invCol]) applyToInvoice(db, invTable, old[invCol], invParty, old[partyCol], old.amount, -1);
+  if (v.invoiceId) applyToInvoice(db, invTable, v.invoiceId, invParty, v.partyId, v.amount, 1);
+  reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.voucher_no}`);
+  run(db, `UPDATE ${t} SET voucher_date=?, ${partyCol}=?, ${invCol}=?, amount=?, method=?, bank_account_id=?, notes=? WHERE id=?`, date, v.partyId, v.invoiceId ?? null, v.amount, v.method, v.bankAccountId ?? null, v.notes ?? null, id);
+  const cash = cashAccount(db, v.method, v.bankAccountId);
+  const j = pay
+    ? postJournal(db, ctx, { date, description: `Payment ${old.voucher_no}`, refType: 'PAYMENT', refId: id, lines: [{ account: '2000', debit: v.amount, party: { type: 'SUPPLIER', id: v.partyId } }, { account: cash, credit: v.amount }] })
+    : postJournal(db, ctx, { date, description: `Receipt ${old.voucher_no}`, refType: 'RECEIPT', refId: id, lines: [{ account: cash, debit: v.amount }, { account: '1100', credit: v.amount, party: { type: 'CUSTOMER', id: v.partyId } }] });
+  run(db, `UPDATE ${t} SET journal_entry_id=? WHERE id=?`, j, id);
+  audit(db, ctx, `${kind.toLowerCase()}.edit`, t, id, { no: old.voucher_no, before: old.amount, after: v.amount });
+  return id;
+}
+/** Open (unsettled) invoices of one party, plus the one the voucher currently settles, for the edit screen. */
+export function openInvoices(db: Db, kind: 'PAYMENT' | 'RECEIPT', partyId: number, keepId?: number) {
+  return kind === 'PAYMENT'
+    ? all(db, "SELECT id, invoice_no no, invoice_date date, total, paid_amount paid FROM purchase_invoices WHERE supplier_id=? AND status='POSTED' AND (total>paid_amount OR id=?) ORDER BY invoice_date, id", partyId, keepId ?? 0)
+    : all(db, "SELECT id, invoice_no no, invoice_date date, total, paid_amount paid FROM sales_invoices WHERE customer_id=? AND status='POSTED' AND (total>paid_amount OR id=?) ORDER BY invoice_date, id", partyId, keepId ?? 0);
+}
 export function reverseVoucher(db: Db, ctx: Ctx, kind: 'PAYMENT' | 'RECEIPT', id: number, reason: string, date = today()): void {
   if (!reason.trim()) throw new AppError('REASON', 'A reason is required');
   const t = kind === 'PAYMENT' ? 'payments' : 'receipts';

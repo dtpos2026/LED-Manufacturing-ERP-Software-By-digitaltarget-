@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.7 - Edit Pay Out / Pay In vouchers
+- Accounts > Vouchers: every payment (to suppliers) and receipt (from customers) now has an Edit button: amount, date, cash/bank, the invoice it settles, notes. The voucher number stays; invoice balances and accounts are corrected automatically.
+- Moving a payment to another invoice (or to "on account") re-works both invoices' Paid / Partial / Unpaid status.
+- Deleting an edited voucher leaves no trace.
+
 ## 1.4.6 - Edit purchases; pay a supplier against an invoice
 - Purchases can now be edited (wrong quantity, rate, supplier, date, freight...). Open the purchase and press Edit. The invoice number stays, stock and accounts are corrected automatically, and payments made later are kept.
 - Pay supplier now asks "Against invoice": pick the invoice and it turns Paid/Partial. The invoice screen also has a "Pay balance" button. Leave it on account only for advances.

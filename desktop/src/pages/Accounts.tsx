@@ -65,14 +65,30 @@ function Trial() {
       foot={d && <tr><td colSpan={2} className="px-3 py-2 font-bold">Total</td><td className="px-3 py-2 r font-bold">{rs(d.totalDebit)}</td><td className="px-3 py-2 r font-bold">{rs(d.totalCredit)}</td></tr>} /></div></>;
 }
 function Vouchers() {
-  const [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso()); const q = useQuery<{ payments: any[]; receipts: any[] }>('vouchers:list', { from, to }); const { can } = useAuth(); const { act } = useAct(); const [rev, setRev] = useState<{ kind: string; id: number } | null>(null);
+  const [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso()); const q = useQuery<{ payments: any[]; receipts: any[] }>('vouchers:list', { from, to }); const { can } = useAuth(); const { act } = useAct(); const [rev, setRev] = useState<{ kind: string; id: number } | null>(null), [edit, setEdit] = useState<{ kind: string; v: any } | null>(null);
   const cols = (kind: string) => [{ h: 'Voucher', r: (r: any) => <b>{r.voucher_no}</b> }, { h: 'Date', r: (r: any) => longDate(r.voucher_date) }, { h: kind === 'PAYMENT' ? 'Paid to' : 'Received from', k: 'party' as const }, { h: 'Method', k: 'method' as const }, { h: 'Amount (PKR)', right: true, r: (r: any) => rs(r.amount) }, { h: 'Status', r: (r: any) => statusChip(r.status) },
-    { h: '', r: (r: any) => r.status === 'POSTED' && can('transactions.reverse') ? <span className="flex gap-1"><Btn sm onClick={() => setRev({ kind, id: r.id })}>Reverse</Btn><DeleteBtn sm kind={kind === 'PAYMENT' ? 'payment' : 'receipt'} id={r.id} onDone={() => q.reload()} /></span> : '' }];
+    { h: '', r: (r: any) => r.status === 'POSTED' && can('transactions.reverse') ? <span className="flex gap-1">{can('accounts.post') && <Btn sm onClick={() => setEdit({ kind, v: r })}>Edit</Btn>}<Btn sm onClick={() => setRev({ kind, id: r.id })}>Reverse</Btn><DeleteBtn sm kind={kind === 'PAYMENT' ? 'payment' : 'receipt'} id={r.id} onDone={() => q.reload()} /></span> : '' }];
   return <><Toolbar><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /></Toolbar>
     <div className="font-bold mb-2">Payment vouchers (to suppliers)</div><Table dense rows={q.data?.payments ?? []} cols={cols('PAYMENT')} empty="None." />
     <div className="font-bold mb-2 mt-5">Receipt vouchers (from customers)</div><Table dense rows={q.data?.receipts ?? []} cols={cols('RECEIPT')} empty="None." />
     <p className="text-xs text-muted mt-2">Create vouchers from Purchases (Pay supplier) and Sales (Receive payment).</p>
+    {edit && <VoucherEdit kind={edit.kind} v={edit.v} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
     {rev && <ReasonDialog danger title="Reverse voucher" confirm="Reverse" onClose={() => setRev(null)} onSubmit={async (reason) => { await act('vouchers:reverse', { ...rev, reason }, 'Voucher reversed'); setRev(null); q.reload(); }} />}</>;
+}
+function VoucherEdit({ kind, v, onClose, onSaved }: { kind: string; v: any; onClose: () => void; onSaved: () => void }) {
+  const pay = kind === 'PAYMENT', partyId = pay ? v.supplier_id : v.customer_id, curInv = pay ? v.purchase_invoice_id : v.sales_invoice_id;
+  const inv = useQuery<{ id: number; no: string; date: string; total: number; paid: number }[]>('vouchers:invoices', { kind, partyId, keepId: curInv || undefined });
+  const banks = useQuery<{ id: number; name: string }[]>('banks:list'); const { act, busy } = useAct();
+  const [f, setF] = useState({ invoiceId: curInv || 0, amount: String(v.amount / 100), date: v.voucher_date, method: v.method, bankId: v.bank_account_id ?? 0, notes: v.notes ?? '' });
+  const due = (o: { id: number; total: number; paid: number }) => o.total - o.paid + (o.id === curInv ? v.amount : 0);
+  const go = async () => { const r = await act('vouchers:update', { kind, id: v.id, data: { partyId, invoiceId: f.invoiceId || null, amount: toPaisa(f.amount), date: f.date, method: f.method, bankAccountId: f.method === 'BANK' && f.bankId ? f.bankId : null, notes: f.notes || undefined } }, 'Voucher corrected'); if (r !== undefined) onSaved(); };
+  return <Modal title={`Edit ${v.voucher_no} · ${v.party}`} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !(Number(f.amount) > 0)} onClick={go}>Save changes</Btn></>}>
+    <div className="grid grid-cols-2 gap-4"><Field label="Against invoice" className="col-span-2"><Sel value={f.invoiceId || ''} onChange={(e) => setF({ ...f, invoiceId: Number(e.target.value) })}><option value="">On account (no particular invoice)</option>{inv.data?.map((o) => <option key={o.id} value={o.id}>{o.no} · {longDate(o.date)} · due PKR {rs(due(o))}</option>)}</Sel></Field>
+      <Field label="Amount (PKR)"><Inp type="number" min={0} step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field><Field label="Date"><Inp type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+      <Field label={pay ? 'Paid by' : 'Received by'}><Sel value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}><option value="CASH">Cash</option><option value="BANK">Bank</option></Sel></Field>
+      {f.method === 'BANK' && <Field label="Bank account"><Sel value={f.bankId || ''} onChange={(e) => setF({ ...f, bankId: Number(e.target.value) })}><option value="">Default bank</option>{banks.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Sel></Field>}
+      <Field label="Notes" className="col-span-2"><Inp value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field></div>
+    <p className="text-xs text-muted mt-3">The voucher number stays. The old entry is cancelled and the corrected one posted automatically.</p></Modal>;
 }
 function Journal() {
   const accs = useQuery<{ code: string; name: string }[]>('accounts:list'); const { act, busy } = useAct(); const blocked = ['1100', '2000', '1200', '1210', '1230'];

@@ -50,4 +50,16 @@ describe('purchase edit', () => {
     tx(db, () => B.reversePurchase(db, SYSTEM, id, 'oops'));
     expect(() => tx(db, () => B.updatePurchase(db, SYSTEM, id, mkp(sup, 2, 100)))).toThrow(/posted/);
   });
+  it('a payment voucher can be edited: amount, invoice link and books follow; delete leaves no trace', () => {
+    const { db, sup } = setup(); const a = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 10, 1000))), b = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 5, 1000)));
+    const pid = tx(db, () => B.paySupplier(db, SYSTEM, { partyId: sup, amount: 3000, invoiceId: a }));
+    tx(db, () => B.updateVoucher(db, SYSTEM, 'PAYMENT', pid, { partyId: sup, amount: 5000, invoiceId: b }));
+    expect(inv(db, a)).toMatchObject({ paid_amount: 0, payment_status: 'UNPAID' }); expect(inv(db, b)).toMatchObject({ paid_amount: 5000, payment_status: 'PAID' });
+    expect(one<any>(db, 'SELECT * FROM payments WHERE id=?', pid)).toMatchObject({ amount: 5000, purchase_invoice_id: b, status: 'POSTED' });
+    expect(() => tx(db, () => B.updateVoucher(db, SYSTEM, 'PAYMENT', pid, { partyId: sup, amount: 9000, invoiceId: b }))).toThrow(/exceeds/);
+    expect(trialBalance(db).balanced).toBe(true);
+    const j = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM journal_entries')!.n;
+    tx(db, () => MT.deleteDoc(db, SYSTEM, 'payment', pid));
+    expect(inv(db, b).paid_amount).toBe(0); expect(one<{ n: number }>(db, 'SELECT COUNT(*) n FROM journal_entries')!.n).toBe(j - 3); expect(trialBalance(db).balanced).toBe(true);
+  });
 });

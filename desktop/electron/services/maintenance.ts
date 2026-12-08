@@ -91,8 +91,8 @@ const KINDS: Record<string, Kind> = {
   purchase: { label: 'purchase', jeType: 'PURCHASE', table: 'purchase_invoices', children: [['purchase_items', 'invoice_id']], stock: ['PURCHASE'], undo: (db, c, id) => B.reversePurchase(db, c, id, WHY), blockers: [['payments', 'purchase_invoice_id', 'a payment voucher']] },
   production: { label: 'production run', table: 'production_orders', children: [['production_consumption', 'order_id'], ['production_costs', 'order_id']], stock: ['PRODUCTION_CONSUME', 'PRODUCTION_OUTPUT'], undo: (db, c, id) => M.reverseProduction(db, c, id, WHY) },
   expense: { label: 'expense', table: 'expenses', children: [], stock: [], undo: (db, c, id) => B.reverseExpense(db, c, id, WHY) },
-  receipt: { label: 'receipt', table: 'receipts', children: [], stock: [], undo: (db, c, id) => B.reverseVoucher(db, c, 'RECEIPT', id, WHY) },
-  payment: { label: 'payment', table: 'payments', children: [], stock: [], undo: (db, c, id) => B.reverseVoucher(db, c, 'PAYMENT', id, WHY) },
+  receipt: { label: 'receipt', jeType: 'RECEIPT', table: 'receipts', children: [], stock: [], undo: (db, c, id) => B.reverseVoucher(db, c, 'RECEIPT', id, WHY) },
+  payment: { label: 'payment', jeType: 'PAYMENT', table: 'payments', children: [], stock: [], undo: (db, c, id) => B.reverseVoucher(db, c, 'PAYMENT', id, WHY) },
 };
 /** Deletes a document completely: its stock and ledger effects are undone first, then the document and its entries are removed. Run inside a transaction. */
 export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
