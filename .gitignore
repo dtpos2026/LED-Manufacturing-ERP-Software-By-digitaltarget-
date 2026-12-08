@@ -20,3 +20,4 @@ license-private.pem
 *.pem
 desktop/e2e-*.png
 admin/_deliver
+/LED-ERP-DigitalTarget-v*-source.zip
