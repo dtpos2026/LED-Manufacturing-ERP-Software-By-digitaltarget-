@@ -4,7 +4,7 @@ import { ShoppingCart, Factory, Wallet, BarChart3, Zap, Box, FileText, TriangleA
 import type { DashboardRange } from '@shared/channels';
 import { CountUp, Reveal } from '@/lib/anim';
 import { num } from '@/lib/format';
-import { PeriodSelect, Trend, useDashboard } from './common';
+import { PeriodSelect, Trend, useDashboard, ProductionStrip } from './common';
 
 const Kpi = ({ label, value, fmt, icon: Icon, dark, i }: any) => (
   <Reveal i={i}><div className="card lift flex items-center gap-4 px-5 h-[130px]">
@@ -32,6 +32,7 @@ export default function SimpleDashboard() {
       <Kpi i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} icon={Factory} />
       <Kpi i={3} label="Cash Balance" value={s.cashBalance / 100} fmt={pk} icon={Wallet} dark />
     </div>
+    <ProductionStrip s={s} />
     <div className="grid grid-cols-[1.55fr_1fr] gap-5 mb-6 flex-1 min-h-[330px]">
       <Reveal i={4} className="h-full"><section className="card px-6 py-5 h-full flex flex-col"><div className="flex items-center justify-between mb-2">
         <h2 className="flex items-center gap-3 font-extrabold text-[27px]"><span style={{ color: 'var(--primary)' }}><BarChart3 size={34} strokeWidth={3} /></span>Sales Overview</h2>

@@ -10,8 +10,10 @@ const planOf = (db: Db) => {
   return m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null;
 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** Today on THIS computer's clock. (toISOString() is UTC: in Pakistan, between midnight and 5 am it still says yesterday, so the dashboard missed that day's work.) */
+const localIso = (d = new Date()) => iso(new Date(d.getTime() - d.getTimezoneOffset() * 60_000));
 
-export function dashboardSummary(db: Db, todayIso: string = iso(new Date()), range: DashboardRange = 'month'): DashboardSummary {
+export function dashboardSummary(db: Db, todayIso: string = localIso(), range: DashboardRange = 'month'): DashboardSummary {
   const day = (offset: number) => { const d = new Date(todayIso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + offset); return iso(d); };
   const sumSales = (d: string) => one<{ v: number }>(db, `SELECT COALESCE(SUM(total),0) v FROM sales_invoices WHERE invoice_date=? AND status='POSTED'`, d).v;
   const sumPurch = (d: string) => one<{ v: number }>(db, `SELECT COALESCE(SUM(total),0) v FROM purchase_invoices WHERE invoice_date=? AND status='POSTED'`, d).v;
@@ -49,12 +51,33 @@ export function dashboardSummary(db: Db, todayIso: string = iso(new Date()), ran
   const cash = one<{ v: number }>(db, `SELECT COALESCE(SUM(l.debit - l.credit),0) v FROM journal_entry_lines l
     JOIN journal_entries e ON e.id=l.entry_id AND e.is_posted=1 JOIN accounts a ON a.id=l.account_id WHERE a.code IN ('1000','1010')`).v;
 
+  // ---- production analysis: what was made, what was sold, what is on the shelf, and whether the stock ledger agrees with the production records ----
+  const rg = [days[0], todayIso];
+  const ledger = (refType: string, col: 'qty_in' | 'qty_out', fin = true) => one<{ v: number }>(db, `SELECT COALESCE(SUM(st.${col}),0) v FROM stock_transactions st JOIN items i ON i.id=st.item_id WHERE st.ref_type=? AND st.txn_date BETWEEN ? AND ? ${fin ? "AND i.item_type='FINISHED'" : ''}`, refType, rg[0], rg[1]).v;
+  const finStock = (wh: string) => one<{ v: number }>(db, `SELECT COALESCE(SUM(b.qty),0) v FROM stock_balances b JOIN warehouses w ON w.id=b.warehouse_id JOIN items i ON i.id=b.item_id WHERE w.code=? AND i.item_type='FINISHED'`, wh).v;
+  const produced = one<{ v: number }>(db, `SELECT COALESCE(SUM(qty_produced),0) v FROM production_orders WHERE status='COMPLETED' AND production_date BETWEEN ? AND ?`, rg[0], rg[1]).v;
+  const reversed = one<{ v: number }>(db, `SELECT COALESCE(SUM(qty_produced),0) v FROM production_orders WHERE status='REVERSED' AND production_date BETWEEN ? AND ?`, rg[0], rg[1]).v;
+  const byProduct = all<{ name: string; produced: number; sold: number; stock: number }>(db, `
+    SELECT i.name, COALESCE((SELECT SUM(o.qty_produced) FROM production_orders o WHERE o.product_item_id=i.id AND o.status='COMPLETED' AND o.production_date BETWEEN ? AND ?),0) produced,
+      COALESCE((SELECT SUM(si.qty) FROM sales_items si JOIN sales_invoices s ON s.id=si.invoice_id WHERE si.product_item_id=i.id AND s.status='POSTED' AND s.invoice_date BETWEEN ? AND ?),0) sold,
+      COALESCE((SELECT SUM(b.qty) FROM stock_balances b JOIN warehouses w ON w.id=b.warehouse_id WHERE b.item_id=i.id AND w.code='TRADE'),0) stock
+    FROM items i WHERE i.item_type='FINISHED' AND i.is_active=1 ORDER BY produced DESC, sold DESC, i.name LIMIT 8`, rg[0], rg[1], rg[0], rg[1]);
+  const orders = all<{ order_no: string; status: string; expected: number; made: number; undone: number }>(db, `
+    SELECT o.order_no, o.status, o.qty_produced expected,
+      COALESCE((SELECT SUM(qty_in) FROM stock_transactions WHERE ref_type='PRODUCTION_OUTPUT' AND ref_id=o.id AND item_id=o.product_item_id),0) made,
+      COALESCE((SELECT SUM(qty_out) FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=o.id AND item_id=o.product_item_id),0) undone
+    FROM production_orders o`);
+  const bad = orders.filter((o) => Math.abs(o.made - o.expected) > 0.0005 || (o.status === 'COMPLETED' ? o.undone > 0.0005 : Math.abs(o.undone - o.expected) > 0.0005));
+  const analysis = { from: rg[0], to: rg[1], produced, reversed, sold: one<{ v: number }>(db, `SELECT COALESCE(SUM(si.qty),0) v FROM sales_items si JOIN sales_invoices s ON s.id=si.invoice_id WHERE s.status='POSTED' AND s.invoice_date BETWEEN ? AND ?`, rg[0], rg[1]).v,
+    returned: ledger('SALE_RETURN', 'qty_in'), stockNow: finStock('TRADE'), defective: finStock('DEFECTIVE'), byProduct,
+    check: { orders: orders.length, mismatched: bad.length, details: bad.slice(0, 5).map((o) => ({ orderNo: o.order_no, expected: o.expected, ledger: o.made - o.undone })) } };
+
   return {
     today: todayIso, rangeStart: days[0], plan: planOf(db), todaySales, todayPurchases,
     productionToday: productionTrend[productionTrend.length - 1].units, cashBalance: cash,
     salesChangePct: pct(todaySales, sumSales(day(-1))), purchasesChangePct: pct(todayPurchases, sumPurch(day(-1))),
     assembly: stock('ASSEMBLY'), trade: stock('TRADE'), salesTrend, salesUnitsTrend, productionTrend, recent, lowStock,
-    receivables: rec, payables: pay,
+    receivables: rec, payables: pay, analysis,
     totals: { customers: one<{ v: number }>(db, 'SELECT COUNT(*) v FROM customers WHERE is_active=1').v, suppliers: one<{ v: number }>(db, 'SELECT COUNT(*) v FROM suppliers WHERE is_active=1').v },
   };
 }

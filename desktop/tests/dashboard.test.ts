@@ -29,4 +29,18 @@ describe('dashboard summary', () => {
     expect(s.rangeStart).toBe('2026-12-01');
     expect(dashboardSummary(db, '2026-12-05', 'week').salesTrend).toHaveLength(7);
   });
+  it('production analysis reconciles orders with the stock ledger', () => {
+    db.exec(`
+      INSERT INTO bom_headers(id,product_item_id) VALUES (1,2);
+      INSERT INTO production_orders(id,order_no,batch_no,production_date,product_item_id,bom_id,qty_produced,status) VALUES (1,'P1','B1','2026-12-05',2,1,300,'COMPLETED'),(2,'P2','B2','2026-12-04',2,1,100,'COMPLETED');
+      INSERT INTO stock_transactions(txn_date,warehouse_id,item_id,qty_in,ref_type,ref_id) VALUES ('2026-12-05',2,2,300,'PRODUCTION_OUTPUT',1),('2026-12-04',2,2,90,'PRODUCTION_OUTPUT',2);
+      INSERT INTO sales_items(invoice_id,product_item_id,qty,rate,amount) VALUES ((SELECT id FROM sales_invoices WHERE invoice_no='1'),2,120,100,12000);`);
+    const a = dashboardSummary(db, '2026-12-05').analysis;
+    expect(a.produced).toBe(400);
+    expect(a.sold).toBe(120);
+    expect(a.byProduct[0]).toMatchObject({ name: 'LED Bulb 9W', produced: 400, sold: 120 });
+    expect(a.check.orders).toBe(2);
+    expect(a.check.mismatched).toBe(1);               // P2 says 100 but the ledger only received 90
+    expect(a.check.details[0]).toMatchObject({ orderNo: 'P2', expected: 100, ledger: 90 });
+  });
 });

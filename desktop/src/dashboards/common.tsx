@@ -96,3 +96,21 @@ export function TxTable({ s, headClass = '' }: { s: DashboardSummary; headClass?
   );
 }
 export const Frame = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={className}>{children}</div>;
+
+/** Production reconciliation: made vs sold vs on the shelf for the chosen period, plus a check that the stock ledger agrees with the production records. */
+export function ProductionStrip({ s }: { s: DashboardSummary }) {
+  const a = s.analysis, ok = a.check.mismatched === 0;
+  const pct = a.check.orders ? Math.round(((a.check.orders - a.check.mismatched) / a.check.orders) * 100) : 100;
+  const n = (v: number) => Math.round(v).toLocaleString('en-PK');
+  const cell = (l: string, v: number) => <div className="min-w-0"><div className="text-[12px] text-muted whitespace-nowrap">{l}</div><div className="text-[18px] font-extrabold leading-tight">{n(v)}</div></div>;
+  return (
+    <section className="card px-4 py-2.5 mb-2.5 flex items-center gap-6 flex-wrap" data-testid="production-strip">
+      <div className="font-bold text-[14px] whitespace-nowrap">Production ({a.from} → {a.to})</div>
+      {cell('Produced', a.produced)}{cell('Sold', a.sold)}{cell('Returned', a.returned)}{cell('In stock now', a.stockNow)}{cell('Defective', a.defective)}
+      <div className="min-w-0 max-w-[34%] truncate text-[12px] text-muted" title={a.byProduct.map((p) => `${p.name}: made ${n(p.produced)}, sold ${n(p.sold)}, stock ${n(p.stock)}`).join('\n')}>
+        {a.byProduct.filter((p) => p.produced || p.sold).slice(0, 3).map((p) => `${p.name}: ${n(p.produced)} made / ${n(p.sold)} sold / ${n(p.stock)} left`).join('  ·  ') || 'No production in this period'}</div>
+      <div className={`ml-auto text-[13px] font-bold whitespace-nowrap ${ok ? 'text-green-700' : 'text-red-600'}`} title={a.check.details.map((d) => `${d.orderNo}: record ${d.expected}, ledger ${d.ledger}`).join('\n')}>
+        {ok ? `✓ Ledger matches production records (${a.check.orders} runs, 100%)` : `⚠ ${a.check.mismatched} of ${a.check.orders} runs differ from stock ledger (${pct}% accurate)`}</div>
+    </section>
+  );
+}

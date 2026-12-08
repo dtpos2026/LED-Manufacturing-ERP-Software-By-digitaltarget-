@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.5 - Dashboard production accuracy
+- "Today" now follows this computer's clock. Before, it used UTC, so in Pakistan work entered between midnight and 5 am was missing from today's numbers.
+- New Production strip on every dashboard: Produced, Sold, Returned, In stock now, Defective for the chosen period, plus made / sold / left per product.
+- Built-in accuracy check: every production run is compared with what the stock ledger actually received (and reversals). The strip shows "Ledger matches" or exactly how many runs differ, with the run numbers on hover.
+
 ## 1.4.4 - Exact, fixed device location
 - The exact position now comes from Windows Location (Wi-Fi / GPS) instead of the internet address, which showed the provider's city (e.g. Lahore for a computer in Multan).
 - The exact place is saved once and stays fixed: city guesses never replace it and small drifts are ignored. It changes only if the computer is moved more than 1 km.

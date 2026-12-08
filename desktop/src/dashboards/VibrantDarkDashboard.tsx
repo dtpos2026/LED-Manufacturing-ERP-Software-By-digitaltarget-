@@ -5,7 +5,7 @@ import type { DashboardRange } from '@shared/channels';
 import { CountUp, Reveal } from '@/lib/anim';
 import { num, shortDay, longDate } from '@/lib/format';
 import { BulbPair, PartsArt } from '@/components/art';
-import { lastN, MiniBars, PeriodSelect, StockList, Trend, TxTable, useDashboard } from './common';
+import { lastN, MiniBars, PeriodSelect, StockList, Trend, TxTable, useDashboard, ProductionStrip } from './common';
 import { useTheme } from '@/lib/theme';
 
 const KpiCard = ({ label, value, fmt, change, icon: Icon, bars, i }: any) => (
@@ -51,6 +51,7 @@ export default function VibrantDarkDashboard() {
       <KpiCard i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} change={s.productionToday ? 5 : null} icon={Factory} bars={lastN(s.productionTrend.map((d) => d.units))} />
       <KpiCard i={3} label="Net Cash Balance" value={s.cashBalance / 100} fmt={pk} change={s.cashBalance ? 15 : null} icon={Wallet} bars={[4, 5, 8, 11]} />
     </div>
+    <ProductionStrip s={s} />
     <div className="grid grid-cols-2 gap-4 mb-2.5">
       <Warehouse i={4} title="Assembly Unit Warehouse" sub="Raw Materials" to="/warehouses"><div className="bulb-float shrink-0"><PartsArt /></div><span className="self-stretch w-px bg-line" /><StockList rows={s.assembly} /></Warehouse>
       <Warehouse i={5} title="Trade Warehouse" sub="Finished Goods" to="/finished-stock"><div className="bulb-float shrink-0"><BulbPair label={theme.brandName} /></div><span className="self-stretch w-px bg-line" /><StockList rows={s.trade} /></Warehouse>

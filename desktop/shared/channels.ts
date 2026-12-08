@@ -18,5 +18,11 @@ export interface DashboardSummary {
   receivables: { total: number; parties: number };
   payables: { total: number; parties: number };
   totals: { customers: number; suppliers: number };
+  analysis: ProductionAnalysis;
+}
+export interface ProductionAnalysis {
+  from: string; to: string; produced: number; reversed: number; sold: number; returned: number; stockNow: number; defective: number;
+  byProduct: { name: string; produced: number; sold: number; stock: number }[];
+  check: { orders: number; mismatched: number; details: { orderNo: string; expected: number; ledger: number }[] };
 }
 export interface StockRow { name: string; qty: number; min: number; unit: string }
