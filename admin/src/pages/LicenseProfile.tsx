@@ -5,6 +5,7 @@ import { useAuth } from '@/auth';
 import { useLive, tsMs, ago, isOnline } from '@/lib/data';
 import { callFn, dateOf } from '@/lib/fn';
 import { Copyable, Empty, Panel, Pill } from '@/components/ui';
+import { approveReset } from '@/components/ResetPassword';
 
 const when = (ms: number) => (ms ? new Date(ms).toLocaleString('en-GB') : '-');
 const tone = (s: string) => (s === 'active' ? 'green' : s === 'suspended' ? 'orange' : s === 'expired' ? 'grey' : 'red') as 'green';
@@ -59,9 +60,9 @@ export default function LicenseProfile() {
     {msg && <div className="card p-3 my-4 text-sm">{msg}</div>}
     <div className="h-5" />
     <Panel title={`Computers using this licence (${dev.rows.length})`}>{dev.rows.length === 0 ? <Empty text="No computer has activated this licence yet." /> : (
-      <table className="w-full text-sm"><thead className="text-left text-muted"><tr><th className="py-2">Computer</th><th>Windows</th><th>App</th><th>First seen</th><th>Last seen</th><th>Online</th><th>Status</th></tr></thead><tbody>
+      <table className="w-full text-sm"><thead className="text-left text-muted"><tr><th className="py-2">Computer</th><th>Windows</th><th>App</th><th>First seen</th><th>Last seen</th><th>Online</th><th>Status</th><th className="text-right">Password</th></tr></thead><tbody>
         {dev.rows.map((d: any) => (<tr key={d.id} className="border-t border-line"><td className="py-2"><Link to={`/devices/${d.id}`} className="font-semibold text-brand-2 hover:underline">{d.computerName ?? '-'}</Link></td><td>{d.windowsVersion ?? '-'}</td><td>{d.appVersion ?? '-'}</td><td>{when(tsMs(d.firstSeen))}</td><td>{tsMs(d.lastSeen) ? ago(tsMs(d.lastSeen)) : '-'}</td>
-          <td><Pill tone={isOnline(tsMs(d.lastSeen)) ? 'green' : 'grey'}>{isOnline(tsMs(d.lastSeen)) ? 'Online' : 'Offline'}</Pill></td><td><Pill tone={d.status === 'active' ? 'green' : d.status === 'blocked' ? 'red' : 'grey'}>{d.status}</Pill></td></tr>))}</tbody></table>)}</Panel>
+          <td><Pill tone={isOnline(tsMs(d.lastSeen)) ? 'green' : 'grey'}>{isOnline(tsMs(d.lastSeen)) ? 'Online' : 'Offline'}</Pill></td><td><Pill tone={d.status === 'active' ? 'green' : d.status === 'blocked' ? 'red' : 'grey'}>{d.status}</Pill></td><td className="text-right">{admin && <button className="btn btn-ghost !px-2.5 !py-1.5" onClick={async () => { const m = await approveReset(d.id, d.computerName); if (m) alert(m); }}><KeyRound size={14} className="inline mr-1" />Reset password</button>}</td></tr>))}</tbody></table>)}</Panel>
     {admin && <><div className="h-5" /><Panel title="History of this licence">{act.rows.length === 0 ? <Empty text="Nothing recorded." /> : (<table className="w-full text-sm"><tbody>{act.rows.map((a: any) => <tr key={a.id} className="border-t first:border-0 border-line"><td className="py-1.5 whitespace-nowrap">{when(tsMs(a.createdAt))}</td><td className="px-3 font-mono">{a.action}</td><td className="text-muted">{a.adminEmail}</td></tr>)}</tbody></table>)}</Panel></>}
   </>);
 }

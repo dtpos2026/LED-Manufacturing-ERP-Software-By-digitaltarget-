@@ -15,7 +15,7 @@ export const forgetPin = () => { try { localStorage.removeItem(PIN_KEY); } catch
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, set] = useState<Status>({ session: null, needsSetup: false, defaultAccount: false, resetAvailable: false, owners: [], ready: false });
   const refresh = useCallback(() => call<Partial<Status>>('auth:status').then((s) => set((p) => ({ ...p, needsSetup: !!s.needsSetup, defaultAccount: !!s.defaultAccount, resetAvailable: !!s.resetAvailable, owners: s.owners ?? [], session: s.session ?? null, ready: true }))).catch(() => set((p) => ({ ...p, ready: true }))), []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh().then(async () => { try { const s = await call<Session | null>('auth:autoSignIn'); if (s) { rememberPin(s); set((p) => ({ ...p, session: s, needsSetup: false, ready: true })); } } catch { /* normal sign-in */ } }); }, [refresh]);   // right after a restore the restoring person is signed in directly
   const can = (perm?: string | null) => !perm || !!state.session?.permissions.some((p) => p === perm || p === '*');
   const signIn = (s: Session) => { rememberPin(s); set((p) => ({ ...p, session: s, needsSetup: false, ready: true })); };
   return <AuthCtx.Provider value={{ ...state, can, refresh, signIn, signOut: async () => { await call('auth:logout'); set((p) => ({ ...p, session: null })); void refresh(); } }}>{children}</AuthCtx.Provider>;

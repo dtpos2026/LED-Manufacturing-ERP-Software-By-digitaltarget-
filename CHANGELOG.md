@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 - Restoring a backup never asks for a password
+- Fix: after restoring a backup (.db or JSON), especially one made on another computer, the software asked for the OLD computer's username / PIN and said "incorrect". Now the person who restored is signed in directly (one time, only right after the restore); if that username is not in the backup, the Owner account of the backup is used.
+- Fix: a backup made on another computer carried that computer's device id and licence into this one. A restore now keeps THIS computer's licence and device id.
+- Panel: Licence page lists each computer with a Reset password button.
+
 ## 1.4.0 - Licence always enforced, reset from Companies, logo on the map
 - Fix: after extracting a new ZIP the software could open WITHOUT asking for a licence (the licence public key in cloud.config.json was blank, so no licence check, no device registration, no live link). The public key is now stored in the repo and every build also fetches it from the server automatically; a build with no key is refused.
 - Panel: Companies page has a key button to approve a password / PIN reset for any of the company's computers; Devices page has Reset password per computer.

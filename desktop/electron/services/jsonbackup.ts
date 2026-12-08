@@ -1,5 +1,6 @@
 /** JSON backup: every table as plain JSON (readable, portable). Import builds a brand-new migrated database file, verifies it, and only then is it swapped in by the caller. */
 import fs from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import type { Db } from '../db/database';
 import { openDb, migrate } from '../db/database';
 import { AppError, all, audit, Ctx } from './core';
@@ -67,5 +68,15 @@ export function buildDbFromJson(jsonFile: string, target: string, migrationsDir:
   nd.close();
   const info = verifyBackup(target);
   return { company: info.company, rows };
+}
+/** Puts THIS computer's licence / device rows into a restored database file (closed, not in use), so a backup made on another computer does not break the licence here. */
+export function stampLocalMeta(file: string, keep: { key: string; value: string }[]) {
+  const d = new DatabaseSync(file);
+  try {
+    const keys = d.prepare('SELECT key FROM app_meta').all() as { key: string }[];
+    for (const k of keys) if (LOCAL_META(k.key)) d.prepare('DELETE FROM app_meta WHERE key=?').run(k.key);
+    for (const m of keep) d.prepare('INSERT OR REPLACE INTO app_meta(key,value) VALUES (?,?)').run(m.key, m.value);
+    d.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally { d.close(); }
 }
 export const localMeta = (db: Db) => all<{ key: string; value: string }>(db, 'SELECT key, value FROM app_meta').filter((r) => LOCAL_META(r.key));

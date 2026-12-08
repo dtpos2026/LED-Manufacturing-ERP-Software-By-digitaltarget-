@@ -12,7 +12,7 @@ import * as CL from '../services/cloud';
 import * as AUTH from '../services/auth';
 import * as PR from '../printing';
 import { startRealtime } from '../services/realtime';
-import { exportJson, buildDbFromJson, localMeta } from '../services/jsonbackup';
+import { exportJson, buildDbFromJson, localMeta, stampLocalMeta } from '../services/jsonbackup';
 import * as AB from '../services/autobackup';
 import { readSheetFile, writeXlsx, toCsv } from '../services/spreadsheet';
 import { SPECS, isKind, templateSheets, runImport, type Kind } from '../services/importer';
@@ -53,6 +53,9 @@ export function registerIpc(db: Db, opts: Opts): void {
     try { const denied = perm === null ? null : need(perm); if (denied) return { ok: false, error: denied }; return { ok: true, data: await fn(p) }; }
     catch (e) { return { ok: false, error: friendly(e).message }; }
   });
+  // After a restore the people in the backup may differ from this computer's, so the restoring person is signed in directly (one time, 15 minutes).
+  const flagFile = path.join(path.dirname(opts.dbPath), 'restore-signin.json');
+  const markRestoreSignin = () => { try { fs.writeFileSync(flagFile, JSON.stringify({ username: session?.username ?? '', at: Date.now() })); } catch { /* the user can still sign in normally */ } };
   const stamp = () => new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
   native('backup:create', 'backup.manage', async (p) => {
     let dest: string | undefined = p?.toFolder ? path.join(String(p.toFolder), `LED-ERP-backup-${stamp()}.db`) : undefined;
@@ -68,10 +71,10 @@ export function registerIpc(db: Db, opts: Opts): void {
     if (ok.response !== 0) return { canceled: true };
     audit(db, ctx(), 'backup.restore', 'backup', undefined, { file });
     const safety = opts.dbPath.replace(/\.db$/, `.before-restore-${stamp()}.db`);
-    createBackup(db, ctx(), safety); opts.closeDb();
+    createBackup(db, ctx(), safety); const keep = localMeta(db); opts.closeDb();
     for (const x of ['-wal', '-shm']) fs.rmSync(opts.dbPath + x, { force: true });
-    fs.copyFileSync(file, opts.dbPath);
-    app.relaunch(); app.exit(0); return { restarted: true };
+    fs.copyFileSync(file, opts.dbPath); stampLocalMeta(opts.dbPath, keep);
+    markRestoreSignin(); app.relaunch(); app.exit(0); return { restarted: true };
   });
   // --- JSON backup: readable export, and import into a brand-new verified database that is then swapped in ---
   native('backup:exportJson', 'backup.manage', async () => {
@@ -91,7 +94,7 @@ export function registerIpc(db: Db, opts: Opts): void {
     createBackup(db, ctx(), safety); opts.closeDb();
     for (const x of ['-wal', '-shm']) fs.rmSync(opts.dbPath + x, { force: true });
     fs.copyFileSync(tmp, opts.dbPath); fs.rmSync(tmp, { force: true });
-    app.relaunch(); app.exit(0); return { restarted: true };
+    markRestoreSignin(); app.relaunch(); app.exit(0); return { restarted: true };
   });
   // --- automatic daily backup (one dated file per day, in a folder on this computer) ---
   const autoStatus = () => { const c = AB.getCfg(db, opts.dbPath); let files = 0; try { files = fs.readdirSync(c.folder).filter((n) => /^LED-ERP-auto-.*\.db$/.test(n)).length; } catch { /* folder not created yet */ } return { ...c, files }; };
@@ -131,6 +134,15 @@ export function registerIpc(db: Db, opts: Opts): void {
     imports.delete(String(p.token)); const res = runImport(db, ctx(), it.kind, it.grid, true);
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('erp:changed', { kind: 'data' });
     return res;
+  });
+  native('auth:autoSignIn', null, async () => {
+    let f: { username?: string; at?: number } | null = null; try { f = JSON.parse(fs.readFileSync(flagFile, 'utf8')); } catch { return null; }
+    fs.rmSync(flagFile, { force: true });   // one use only
+    if (!f?.at || Date.now() - f.at > 15 * 60_000) return null;
+    const u = db.prepare('SELECT id, username FROM users WHERE is_active=1 AND lower(username)=lower(?)').get(String(f.username ?? '')) as { id: number; username: string } | undefined
+      ?? db.prepare('SELECT id, username FROM users WHERE is_active=1 AND role_id=1 ORDER BY id LIMIT 1').get() as { id: number; username: string } | undefined;
+    if (!u) return null;
+    session = AUTH.sessionFor(db, u.id); audit(db, { userId: u.id, username: u.username }, 'login.afterRestore'); return session;
   });
   // --- documents: preview/print/PDF/PNG all render the same self-contained HTML (see src/lib/docs.ts) ---
   const docIn = (p: any): PR.DocIn => { const page = ['A4', 'A4L', '80', '58'].includes(p?.page) ? p.page : 'A4'; const html = String(p?.html ?? ''); if (html.length < 20 || html.length > 8_000_000) throw new Error('Nothing to print'); return { html, page, bw: !!p?.bw, name: String(p?.name ?? 'document') }; };

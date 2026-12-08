@@ -3,7 +3,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { openDb, migrate } from '../electron/db/database';
 import * as auth from '../electron/services/auth';
 import { runImport, templateSheets } from '../electron/services/importer';
-import { exportJson, buildDbFromJson, localMeta } from '../electron/services/jsonbackup';
+import { exportJson, buildDbFromJson, localMeta, stampLocalMeta } from '../electron/services/jsonbackup';
 import { runAuto, setCfg, getCfg } from '../electron/services/autobackup';
 import { all, one, run } from '../electron/services/core';
 
@@ -45,5 +45,17 @@ describe('automatic daily backup', () => {
     for (const d of ['2020-01-01', '2020-01-02', '2020-01-03']) fs.writeFileSync(path.join(folder, `LED-ERP-auto-${d}.db`), 'x');
     runAuto(db, dbPath, true); expect(fs.readdirSync(folder).filter((n) => n.endsWith('.db')).length).toBe(2);   // keep = 2, newest kept
     setCfg(db, { enabled: false }, dbPath); expect(runAuto(db, dbPath).skipped).toBe('off'); expect(getCfg(db, dbPath).enabled).toBe(false);
+  });
+});
+
+describe('restoring a backup made on another computer', () => {
+  it('keeps THIS computer\u2019s device id and licence, takes everything else from the backup', () => {
+    const a = tmp(), b = tmp(); const da = mkdb(a), dbb = mkdb(b);
+    run(da, "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('device_id','COMP-A'),('license_signed','LIC-A'),('company_id','CO-A')");
+    run(dbb, "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('device_id','COMP-B'),('license_signed','LIC-B')");
+    const keep = localMeta(dbb); const copy = path.join(b, 'restored.db'); da.exec(`VACUUM INTO '${copy}'`);
+    stampLocalMeta(copy, keep); const r = openDb(copy);
+    const v = (k: string) => one<any>(r, 'SELECT value v FROM app_meta WHERE key=?', k)?.v;
+    expect(v('device_id')).toBe('COMP-B'); expect(v('license_signed')).toBe('LIC-B'); expect(v('company_id')).toBeUndefined(); expect(v('schema_ready')).toBe('1');
   });
 });
