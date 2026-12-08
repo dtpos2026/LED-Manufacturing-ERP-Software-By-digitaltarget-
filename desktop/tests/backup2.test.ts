@@ -63,7 +63,7 @@ describe('restoring a backup made on another computer', () => {
 describe('sign-in user list', () => {
   it('lists active users by name only (no hashes), disabled users are hidden', async () => {
     const { signInChoices, saveUser } = await import('../electron/services/auth');
-    const db = mkdb(tmp()); saveUser(db, ctx, { username: 'ali', fullName: 'Ali Raza', roleId: 2, password: 'AliPass123' }); saveUser(db, ctx, { username: 'gone', fullName: 'Gone User', roleId: 2, password: 'GonePass123', isActive: false });
+    const db = mkdb(tmp()); saveUser(db, ctx, { username: 'ali', fullName: 'Ali Raza', roleId: 2, password: 'AliPass123' }); const gid = saveUser(db, ctx, { username: 'gone', fullName: 'Gone User', roleId: 2, password: 'GonePass123' }); saveUser(db, ctx, { id: gid, username: 'gone', fullName: 'Gone User', roleId: 2, isActive: false });
     const l = signInChoices(db); expect(l.map((u) => u.username)).toContain('ali'); expect(l.map((u) => u.username)).not.toContain('gone');
     expect(JSON.stringify(l)).not.toMatch(/hash|salt|scrypt/i); expect(Object.keys(l[0]).sort()).toEqual(['fullName', 'hasPin', 'role', 'username']);
   });
