@@ -9,7 +9,7 @@ import fs from 'node:fs';
  */
 export type Post = (fn: string, data: Record<string, unknown>) => Promise<any>;
 export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
-export interface CloudState { deviceId: string; ticketId?: string; consent?: boolean; clearedAt?: number }
+export interface CloudState { deviceId: string; ticketId?: string; consent?: boolean; clearedAt?: number; place?: Place }
 export interface ChatMsg { id: string; from: 'customer' | 'staff'; text: string; at: number }
 
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -25,6 +25,18 @@ export interface Place { lat?: number; lng?: number; accuracy?: number; source: 
 export async function ipPlace(f: Fetch): Promise<Place> {
   try { const r = await f('https://ipwho.is/', { signal: AbortSignal.timeout(8_000) }); const j = await r.json(); if (j?.success && typeof j.latitude === 'number') return { lat: j.latitude, lng: j.longitude, accuracy: 25_000, source: 'ip', city: String(j.city ?? '').slice(0, 80), country: String(j.country ?? '').slice(0, 80) }; } catch { /* offline */ }
   return { source: 'none' };
+}
+
+const km = (a: Place, b: Place) => { const R = 6371, r = Math.PI / 180, dLat = (b.lat! - a.lat!) * r, dLng = (b.lng! - a.lng!) * r; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat! * r) * Math.cos(b.lat! * r) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+/** The place of a computer is PINNED the first time an exact (GPS / Windows) fix is known and then stays put: approximate city guesses never replace it, and small drifts between fixes are ignored.
+ *  Only a real move (more than 1 km away) pins the new position. Returns the place to report. */
+export function decidePlace(st: CloudState, fresh: Place): { place: Place; moved: boolean } {
+  const pin = st.place && st.place.source === 'gps' && typeof st.place.lat === 'number' ? st.place : undefined;
+  if (fresh.source === 'gps' && typeof fresh.lat === 'number' && typeof fresh.lng === 'number') {
+    if (!pin || km(pin, fresh) > 1) { st.place = { ...fresh }; return { place: st.place, moved: !!pin }; }
+    return { place: pin, moved: false };
+  }
+  return { place: pin ?? fresh, moved: false };
 }
 
 export interface Dev { computerName: string; windowsVersion: string; appVersion: string; company: string; logo?: string }

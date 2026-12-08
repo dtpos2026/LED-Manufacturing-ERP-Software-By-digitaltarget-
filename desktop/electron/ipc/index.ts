@@ -11,6 +11,7 @@ import { audit, friendly } from '../services/core';
 import * as CL from '../services/cloud';
 import * as AUTH from '../services/auth';
 import * as PR from '../printing';
+import { windowsFix } from '../services/geolocate';
 import { startRealtime } from '../services/realtime';
 import { exportJson, buildDbFromJson, localMeta, stampLocalMeta } from '../services/jsonbackup';
 import * as AB from '../services/autobackup';
@@ -178,17 +179,29 @@ export function registerIpc(db: Db, opts: Opts): void {
   native('support:thread', null, async () => ({ messages: await CL.readThread(callApp, cst, saveCst) }));
   native('support:clear', null, async () => { cst.clearedAt = Date.now(); saveCst(cst); return true; });   // hides the chat on this computer only
   // Asks once (Windows location permission works the same way); a "No" is respected: only the heartbeat is sent, no location.
+  let lastFixReason = '';
   native('cloud:report', null, async (p) => {
     if (cst.consent === undefined) {
       const r = await dialog.showMessageBox(win(), { type: 'question', buttons: ['Allow', 'Not now'], defaultId: 0, cancelId: 1, title: 'Digital Target support', message: 'Share this computer\u2019s location with Digital Target?', detail: 'Only the place of this computer (not your business data) is sent, so support and licensing know where the software is running. You can change this later in Settings.' });
       cst.consent = r.response === 0; saveCst(cst);
     }
     let place: CL.Place = { source: 'none' };
-    if (cst.consent) place = typeof p?.lat === 'number' && typeof p?.lng === 'number' ? { lat: p.lat, lng: p.lng, accuracy: typeof p.accuracy === 'number' ? p.accuracy : undefined, source: 'gps' } : await CL.ipPlace(cf);
+    if (cst.consent) {
+      let fresh: CL.Place | null = typeof p?.lat === 'number' && typeof p?.lng === 'number' ? { lat: p.lat, lng: p.lng, accuracy: typeof p.accuracy === 'number' ? p.accuracy : undefined, source: 'gps' } : null;
+      if (!fresh) { const fx = await windowsFix(); if (fx.ok) fresh = { lat: fx.lat, lng: fx.lng, accuracy: fx.accuracy, source: 'gps' }; else lastFixReason = fx.reason; }
+      if (!fresh && !cst.place) fresh = await CL.ipPlace(cf);   // city-level only while no exact place has ever been known
+      place = CL.decidePlace(cst, fresh ?? { source: 'none' }).place; saveCst(cst);
+    }
     await CL.reportDevice(callApp, cst, dev(), place); return { consent: !!cst.consent, source: place.source, city: place.city ?? null };
   });
+  native('cloud:locate', null, async () => {   // "Update exact location now": asks Windows again and pins the result
+    if (!cst.consent) throw new Error('Turn location sharing on first.');
+    const fx = await windowsFix(); if (!fx.ok) { lastFixReason = fx.reason; throw new Error(fx.reason === 'denied' ? 'Windows location is off for this app. Open Windows Settings > Privacy & security > Location, turn Location services ON and allow desktop apps, then try again.' : fx.reason === 'unsupported' ? 'Exact location needs Windows.' : 'Windows could not find this computer\u2019s position yet (no Wi-Fi / GPS signal). Try again in a minute.'); }
+    const r = CL.decidePlace(cst, { lat: fx.lat, lng: fx.lng, accuracy: fx.accuracy, source: 'gps' }); saveCst(cst); await CL.reportDevice(callApp, cst, dev(), r.place);
+    return { lat: r.place.lat, lng: r.place.lng, accuracy: r.place.accuracy, moved: r.moved };
+  });
   native('cloud:setConsent', null, async (p) => { cst.consent = !!p?.allow; saveCst(cst); return cst.consent; });
-  native('cloud:status', null, async () => ({ consent: cst.consent ?? null, deviceId: cst.deviceId.slice(0, 8) }));
+  native('cloud:status', null, async () => ({ consent: cst.consent ?? null, deviceId: cst.deviceId.slice(0, 8), place: cst.place ? { lat: cst.place.lat, lng: cst.place.lng, accuracy: cst.place.accuracy } : null, reason: lastFixReason }));
   // --- user guide (PDF) opens in the computer's PDF viewer / browser ---
   native('help:open', null, async (p) => {
     const lang = p?.lang === 'ur' ? 'UR' : 'EN'; const dir = app.isPackaged ? path.join(process.resourcesPath, 'guide') : path.join(__dirname, '../../../docs');

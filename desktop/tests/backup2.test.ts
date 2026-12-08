@@ -68,3 +68,16 @@ describe('sign-in user list', () => {
     expect(JSON.stringify(l)).not.toMatch(/hash|salt|scrypt/i); expect(Object.keys(l[0]).sort()).toEqual(['fullName', 'hasPin', 'role', 'username']);
   });
 });
+
+describe('device location pinning', () => {
+  it('pins the first exact fix, ignores city guesses and small drift, accepts a real move', async () => {
+    const { decidePlace } = await import('../electron/services/cloud');
+    const st: any = { deviceId: 'x'.repeat(32) }; const multan = { lat: 30.1575, lng: 71.5249, accuracy: 30, source: 'gps' as const };
+    expect(decidePlace(st, { lat: 31.5, lng: 74.3, source: 'ip', accuracy: 25000 }).place.source).toBe('ip');   // nothing pinned yet: city guess is reported but not pinned
+    expect(st.place).toBeUndefined();
+    expect(decidePlace(st, multan).place).toMatchObject({ lat: 30.1575, source: 'gps' }); expect(st.place).toBeTruthy();
+    expect(decidePlace(st, { lat: 31.5, lng: 74.3, source: 'ip', accuracy: 25000 }).place.lat).toBe(30.1575);   // Lahore IP guess never replaces the pinned place
+    expect(decidePlace(st, { ...multan, lat: 30.1580, lng: 71.5252 }).place.lat).toBe(30.1575);                    // ~60 m drift ignored
+    const mv = decidePlace(st, { lat: 31.5204, lng: 74.3587, accuracy: 20, source: 'gps' }); expect(mv.moved).toBe(true); expect(mv.place.lat).toBe(31.5204);   // really moved to Lahore
+  });
+});

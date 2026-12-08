@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.4 - Exact, fixed device location
+- The exact position now comes from Windows Location (Wi-Fi / GPS) instead of the internet address, which showed the provider's city (e.g. Lahore for a computer in Multan).
+- The exact place is saved once and stays fixed: city guesses never replace it and small drifts are ignored. It changes only if the computer is moved more than 1 km.
+- Settings > About > Location: shows the saved place and an "Update exact location now" button, with a clear message if Windows Location is off.
+
 ## 1.4.3 - Choose your name at sign-in
 - The sign-in screen now shows every active user (name and role) as cards. Pick yours and type only the password (or the 4-digit PIN if you set one). "Change user" / "Not you?" goes back to the list; the last user who signed in is shown first. A computer with a single user skips the list.
 - The list shows names only, never passwords or any secret.
