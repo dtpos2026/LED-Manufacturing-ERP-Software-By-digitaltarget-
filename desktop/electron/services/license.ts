@@ -1,3 +1,4 @@
+import { machineKey } from './machine';
 import { createPublicKey, randomUUID, verify as edVerify } from 'node:crypto';
 import { LicensePayloadSchema, ThemeConfigSchema, isModuleEnabled, type LicensePayload, type ModuleKey, type VerifyLicenseResponse } from '@dt/contracts';
 import type { Db } from '../db/database';
@@ -9,7 +10,7 @@ export interface CloudConfig { supabaseUrl: string; productId: string; licensePu
 export const companyIdOf = (db: Db): string | null => one<{ value: string }>(db, "SELECT value FROM app_meta WHERE key='company_id'")?.value ?? null;
 export const enforced = (c: CloudConfig) => c.licensePublicKey.trim().length > 0;
 
-export type LicenseState = 'disabled' | 'unlicensed' | 'active' | 'expired' | 'suspended' | 'revoked' | 'blocked' | 'offline-expired' | 'clock';
+export type LicenseState = 'disabled' | 'unlicensed' | 'active' | 'expired' | 'suspended' | 'revoked' | 'blocked' | 'pending' | 'offline-expired' | 'clock';
 export interface LicenseInfo { enforced: boolean; state: LicenseState; message: string; plan?: string; expiresAt?: number | null; daysLeft?: number | null; validUntil?: number; modules: ModuleKey[] | null; deviceId: string; themeVersion: number; lastVerified?: number; offline: boolean }
 
 const meta = (db: Db, k: string) => one<{ value: string }>(db, 'SELECT value FROM app_meta WHERE key=?', k)?.value;
@@ -18,7 +19,7 @@ const delMeta = (db: Db, k: string) => run(db, 'DELETE FROM app_meta WHERE key=?
 const DAY = 86_400_000;
 
 /** Stable per-installation id, created on first run. Sent to the server so it can count and block computers. */
-export function deviceId(db: Db): string { let id = meta(db, 'device_id'); if (!id) { id = randomUUID(); setMeta(db, 'device_id', id); } return id; }
+export function deviceId(db: Db): string { let id = meta(db, 'device_id'); if (!id) { id = machineKey('licence') ?? randomUUID(); setMeta(db, 'device_id', id); } return id; }   // derived from the computer itself when possible, so clearing the app data gives the SAME id back
 
 /** Key storage. In the app this wraps Electron safeStorage (Windows DPAPI) so the licence key is never kept in plain text. */
 export interface Vault { encrypt(s: string): string; decrypt(s: string): string }
@@ -36,7 +37,7 @@ export function evaluate(db: Db, cfg: CloudConfig, now = Date.now()): LicenseInf
   if (!enforced(cfg)) return { ...base, enforced: false, state: 'disabled', message: 'Standalone build (licence not required).', modules: null };
   const raw = meta(db, 'license_signed'), denied = meta(db, 'license_denied');
   const hw = Number(meta(db, 'clock_high_water') ?? 0);
-  if (denied) { const d = JSON.parse(denied) as { code: string; message: string }; if (d.code === 'DEVICE_BLOCKED' || d.code === 'DEVICE_BOUND') return { ...base, enforced: true, state: 'blocked', message: d.message, modules: [] }; }
+  if (denied) { const d = JSON.parse(denied) as { code: string; message: string }; if (d.code === 'DEVICE_PENDING') return { ...base, enforced: true, state: 'pending', message: d.message, modules: [] }; if (d.code === 'DEVICE_BLOCKED' || d.code === 'DEVICE_BOUND') return { ...base, enforced: true, state: 'blocked', message: d.message, modules: [] }; }
   if (!raw) return { ...base, enforced: true, state: 'unlicensed', message: 'Enter your licence key to activate this software.', modules: [] };
   const p = verifySignature(cfg.licensePublicKey, JSON.parse(raw));
   if (!p || p.deviceId !== id) return { ...base, enforced: true, state: 'unlicensed', message: 'The saved licence is not valid for this computer. Please activate again.', modules: [] };
@@ -81,7 +82,7 @@ export async function activate(db: Db, env: SyncEnv, key: string, ctx: Ctx): Pro
   let r: VerifyLicenseResponse; try { r = await env.post('verifyLicense', req(db, env, key.trim())); } catch (e) { const m = (e as Error).message ?? ''; throw new AppError('OFFLINE', m.startsWith('SERVER:') ? m.slice(7) : 'Could not reach the licence server. Check your internet connection and try again.'); }
   if (r.code === 'RATE_LIMITED' || r.code === 'INVALID_KEY') { if (r.code === 'INVALID_KEY') setMeta(db, 'license_denied', JSON.stringify({ code: r.code, message: r.message })); throw new AppError(r.code, r.message); }
   applyResponse(db, env, r);
-  if (r.code === 'OK') setMeta(db, 'license_key', env.vault.encrypt(key.trim()));
+  if (r.code === 'OK' || r.code === 'DEVICE_PENDING') setMeta(db, 'license_key', env.vault.encrypt(key.trim()));   // a computer waiting for approval keeps checking by itself
   audit(db, ctx, 'license.activate', 'license', undefined, { code: r.code });
   return evaluate(db, env.cfg, (env.now ?? Date.now)());
 }

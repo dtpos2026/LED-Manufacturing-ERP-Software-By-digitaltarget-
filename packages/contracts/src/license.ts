@@ -42,7 +42,7 @@ export type VerifyLicenseRequest = z.infer<typeof VerifyLicenseRequestSchema>;
 export const OFFLINE_GRACE_DAYS = 14;
 
 /** Why a licence check did not grant access. `ok` carries a signed payload; some denials also carry one so the app can cache the new status. */
-export const VERIFY_CODES = ['OK', 'INVALID_KEY', 'SUSPENDED', 'REVOKED', 'EXPIRED', 'DEVICE_BLOCKED', 'DEVICE_LIMIT', 'DEVICE_BOUND', 'RATE_LIMITED', 'WRONG_PRODUCT'] as const;
+export const VERIFY_CODES = ['OK', 'INVALID_KEY', 'SUSPENDED', 'REVOKED', 'EXPIRED', 'DEVICE_BLOCKED', 'DEVICE_LIMIT', 'DEVICE_PENDING', 'DEVICE_BOUND', 'RATE_LIMITED', 'WRONG_PRODUCT'] as const;
 export type VerifyCode = (typeof VERIFY_CODES)[number];
 export const VerifyLicenseResponseSchema = z.object({
   code: z.enum(VERIFY_CODES), message: z.string(),

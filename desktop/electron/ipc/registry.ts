@@ -35,7 +35,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.1', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.2', developer: 'Digital Target - Software & Technologies' })),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
   'auth:setup': W(null, (e, p) => { const s = auth.setupOwner(e.db, p); e.setSession(s); return s; }),
   'auth:login': R(null, (e, p) => { const s = auth.login(e.db, str(p?.username, 'Enter username'), str(p?.password, 'Enter password')); e.setSession(s); return s; }),

@@ -1,3 +1,4 @@
+import { machineKey } from './machine';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
@@ -15,7 +16,7 @@ const hex = () => crypto.randomBytes(16).toString('hex');
 
 export function loadState(file: string): CloudState {
   try { const s = JSON.parse(fs.readFileSync(file, 'utf8')) as CloudState; if (/^[0-9a-f]{32}$/.test(s.deviceId)) return s; } catch { /* first run */ }
-  const s: CloudState = { deviceId: hex() }; saveState(file, s); return s;
+  const s: CloudState = { deviceId: machineKey('cloud') ?? hex() }; saveState(file, s); return s;
 }
 export const saveState = (file: string, s: CloudState) => fs.writeFileSync(file, JSON.stringify(s));
 

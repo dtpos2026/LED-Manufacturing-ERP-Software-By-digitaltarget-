@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2 - Same computer is recognised after clearing app data; new computers need approval
+- A computer now gets its licence id from the computer itself (Windows MachineGuid, hashed), so clearing the app data and entering the same licence key again gives the SAME computer back: no new licence, no extra computer used.
+- A further computer on a licence is sent to the owner as "Pending". It cannot run the software until Approve is pressed on the panel Devices page; it then opens by itself within seconds. The first computer of a licence is accepted automatically. (Needs the `app` server function from this version to be deployed.)
+- Waiting screen on the computer shows its code and keeps checking by itself.
+
 ## 1.4.1 - Restoring a backup never asks for a password
 - Fix: after restoring a backup (.db or JSON), especially one made on another computer, the software asked for the OLD computer's username / PIN and said "incorrect". Now the person who restored is signed in directly (one time, only right after the restore); if that username is not in the backup, the Owner account of the backup is used.
 - Fix: a backup made on another computer carried that computer's device id and licence into this one. A restore now keeps THIS computer's licence and device id.

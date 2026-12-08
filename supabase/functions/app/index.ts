@@ -42,12 +42,19 @@ async function verifyLicense(r: Record<string, unknown>, ip = 'unknown') {
   const companyId: string = l.company_id;
   const { data: ds } = await db.from('devices').select('*').eq('id', deviceId).maybeSingle();
   if (ds && ds.company_id !== companyId) return reply('DEVICE_BOUND', 'This computer is registered to a different company.');
+  if (ds && ds.status === 'pending') {
+    await db.from('devices').update({ computer_name: computerName, windows_version: windowsVersion, app_version: appVersion, last_seen: now }).eq('id', deviceId);
+    return reply('DEVICE_PENDING', 'This computer is waiting for approval from Digital Target. It opens automatically once approved.');
+  }
   if (ds && ['blocked', 'removed'].includes(ds.status)) return reply('DEVICE_BLOCKED', 'This computer has been blocked. Contact Digital Target support.');
   const expired = l.expires_at != null && l.expires_at <= now;
   const status = l.status === 'active' && expired ? 'expired' : l.status;
-  if (status === 'active' && !ds) {
+  if (status === 'active' && !ds) {   // a computer this licence has not seen before: the FIRST one is accepted, every further one waits for the owner's approval
     const { count } = await db.from('devices').select('id', { count: 'exact', head: true }).eq('license_id', l.id).in('status', ['active', 'pending']);
-    if ((count ?? 0) >= l.max_devices) return reply('DEVICE_LIMIT', `This licence allows ${l.max_devices} computer${l.max_devices === 1 ? '' : 's'} and all are in use.`);
+    if ((count ?? 0) > 0) {
+      await db.from('devices').insert({ computer_name: computerName, windows_version: windowsVersion, app_version: appVersion, license_id: l.id, company_id: companyId, product_id: productId, id: deviceId, status: 'pending', first_seen: now, last_seen: now });
+      return reply('DEVICE_PENDING', 'This is a new computer for this licence. It was sent to Digital Target for approval and opens automatically once approved.');
+    }
   }
   const base = { computer_name: computerName, windows_version: windowsVersion, app_version: appVersion, license_id: l.id, company_id: companyId, product_id: productId };
   if (!ds) await db.from('devices').insert({ ...base, id: deviceId, status: 'active', first_seen: now, last_seen: now });
