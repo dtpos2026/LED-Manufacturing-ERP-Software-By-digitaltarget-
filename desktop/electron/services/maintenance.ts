@@ -100,6 +100,16 @@ export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
   const k = KINDS[kind]; if (!k) throw new AppError('INPUT', 'Unknown document type');
   const doc = one<any>(db, `SELECT * FROM ${k.table} WHERE id=?`, id); if (!doc) throw new AppError('NOT_FOUND', 'Document not found');
   for (const [t, col, what] of k.blockers ?? []) if (one(db, `SELECT 1 FROM ${t} WHERE ${col}=?`, id)) throw new AppError('LINKED', `This ${k.label} has ${what} linked to it. Delete that first.`);
+  // A document that moved stock (purchase, production, sale) cannot be erased once later movements of the same items have been priced on top of it: that would silently re-price history. Use Reverse instead.
+  if (doc.status === 'REVERSED' && (kind === 'purchase' || kind === 'production' || kind === 'sale')) throw new AppError('ALREADY_REVERSED', `This ${k.label} is already reversed. A reversed document stays in the records as history (it has no effect on stock or accounts), so it is kept.`);
+  if (kind === 'purchase' && doc.status === 'POSTED' && one(db, "SELECT 1 FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=? AND note=?", id, `Reversal of ${doc.invoice_no}`))
+    throw new AppError('EDITED', 'This purchase was edited, so its history must stay. Use Edit to correct it again, or Reverse to cancel it.');
+  if (kind === 'purchase' || kind === 'production' || kind === 'sale') {
+    const own = `(ref_id=${Number(id)} AND ref_type IN (${k.stock.map((s) => `'${s}'`).join(',')}))${doc.invoice_no ?? doc.order_no ? ` OR (ref_type='REVERSAL' AND ref_id=${Number(id)} AND note=${JSON.stringify(`Reversal of ${doc.invoice_no ?? doc.order_no}`).replace(/"/g, "'")})` : ''}`;
+    const last = n(db, `SELECT MAX(id) v FROM stock_transactions WHERE ${own}`);
+    if (last && one(db, `SELECT 1 FROM stock_transactions t WHERE t.id>? AND NOT (${own.replace(/ref_id/g, 't.ref_id').replace(/ref_type/g, 't.ref_type').replace(/note/g, 't.note')}) AND t.item_id IN (SELECT item_id FROM stock_transactions WHERE ${own}) AND t.warehouse_id IN (SELECT warehouse_id FROM stock_transactions WHERE ${own})`, last))
+      throw new AppError('LATER_ACTIVITY', `Later stock movements use the same items after this ${k.label}. It can no longer be deleted without changing their costs. Use Reverse (or Edit) instead; both keep the history correct.`);
+  }
   const maxJe = n(db, 'SELECT MAX(id) v FROM journal_entries'), maxSt = n(db, 'SELECT MAX(id) v FROM stock_transactions');
   if (doc.status !== 'REVERSED') k.undo(db, ctx, id);            // restores stock / books; a shortage (e.g. the stock was already used) stops the delete with a clear message
   const je = new Set<number>(); if (doc.journal_entry_id) je.add(doc.journal_entry_id);

@@ -58,7 +58,8 @@ describe('direct delete', () => {
   it('deleting the latest sale, purchase, production, expense and receipt leaves no trace and the books balance', () => {
     const db = demo(); const snap = () => [stock(db), cnt(db, 'journal_entries'), cnt(db, 'stock_transactions'), cnt(db, 'sales_invoices'), cnt(db, 'purchase_invoices'), cnt(db, 'production_orders'), cnt(db, 'expenses'), cnt(db, 'receipts')];
     const before = snap();
-    for (const [kind, table] of [['receipt', 'receipts'], ['expense', 'expenses'], ['sale', 'sales_invoices'], ['production', 'production_orders']] as const) {
+    expect(() => tx(db, () => MT.deleteDoc(db, SYSTEM, 'production', last(db, 'production_orders')))).toThrow(/Later stock movements/);   // sales were priced on top of it
+    for (const [kind, table] of [['receipt', 'receipts'], ['expense', 'expenses'], ['sale', 'sales_invoices']] as const) {
       const id = last(db, table); const s0 = snap(); tx(db, () => MT.deleteDoc(db, SYSTEM, kind, id));
       expect(one(db, `SELECT 1 FROM ${table} WHERE id=?`, id)).toBeUndefined(); expect(snap()[3 + ['sale', 'purchase', 'production', 'expense', 'receipt'].indexOf(kind) - (kind === 'sale' ? 0 : 0)]).toBeLessThan(s0[3 + ['sale', 'purchase', 'production', 'expense', 'receipt'].indexOf(kind)]);
       expect(trialBalance(db).balanced).toBe(true);

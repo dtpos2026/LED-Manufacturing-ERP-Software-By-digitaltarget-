@@ -36,14 +36,13 @@ describe('purchase edit', () => {
     expect(inv(db, id).total).toBe(5000);                                      // failed edit rolled back
     expect(trialBalance(db).balanced).toBe(true);
   });
-  it('can change the supplier, and deleting an edited purchase leaves no trace', () => {
-    const { db, sup, sup2 } = setup(); const j0 = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM journal_entries')!.n;
+  it('can change the supplier; an edited purchase is kept as history (reverse, not delete)', () => {
+    const { db, sup, sup2 } = setup();
     const id = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 10, 1000)));
     tx(db, () => B.updatePurchase(db, SYSTEM, id, mkp(sup2, 8, 1000)));
     expect(inv(db, id).supplier_id).toBe(sup2);
-    tx(db, () => MT.deleteDoc(db, SYSTEM, 'purchase', id));
-    expect(one(db, 'SELECT 1 FROM purchase_invoices WHERE id=?', id)).toBeUndefined();
-    expect(stock(db)).toBe(0); expect(one<{ n: number }>(db, 'SELECT COUNT(*) n FROM journal_entries')!.n).toBe(j0); expect(trialBalance(db).balanced).toBe(true);
+    expect(() => tx(db, () => MT.deleteDoc(db, SYSTEM, 'purchase', id))).toThrow(/edited/);
+    tx(db, () => B.reversePurchase(db, SYSTEM, id, 'wrong supplier')); expect(stock(db)).toBe(0); expect(trialBalance(db).balanced).toBe(true);
   });
   it('a reversed invoice cannot be edited', () => {
     const { db, sup } = setup(); const id = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 1, 100)));

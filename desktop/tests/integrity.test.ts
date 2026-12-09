@@ -49,18 +49,12 @@ describe('whole-software audit', () => {
     expect(adjustInventoryToStock(db, SYSTEM, 'test').posted).toBe(1);
     expect(bad(db)).toEqual([]);
   });
-  it('deleting an already reversed purchase / sale / production run leaves no stock behind', () => {
-    const db = demo(); const stockSum = () => one<{ v: number }>(db, 'SELECT ROUND(SUM(qty_in-qty_out),3) v FROM stock_transactions')!.v;
-    const sup = one<{ id: number }>(db, 'SELECT id FROM suppliers LIMIT 1')!.id, item = one<{ id: number }>(db, "SELECT id FROM items WHERE item_type='RAW' LIMIT 1")!.id;
-    const before = stockSum();
+  it('a reversed document is kept as history and cannot be deleted; a fresh one deletes cleanly', () => {
+    const db = demo(); const sup = one<{ id: number }>(db, 'SELECT id FROM suppliers LIMIT 1')!.id, item = one<{ id: number }>(db, "SELECT id FROM items WHERE item_type='RAW' LIMIT 1")!.id;
     const pid = tx(db, () => B.createPurchase(db, SYSTEM, { supplierId: sup, lines: [{ itemId: item, qty: 7, rate: 100 }] }));
-    tx(db, () => B.reversePurchase(db, SYSTEM, pid, 'oops')); tx(db, () => MT.deleteDoc(db, SYSTEM, 'purchase', pid));
-    expect(stockSum()).toBe(before); expect(bad(db)).toEqual([]);
-    const sid = one<{ id: number }>(db, "SELECT id FROM sales_invoices WHERE status='POSTED' ORDER BY id DESC LIMIT 1")!.id;
-    tx(db, () => S.reverseSale(db, SYSTEM, sid, 'oops')); tx(db, () => MT.deleteDoc(db, SYSTEM, 'sale', sid));
-    const oid = one<{ id: number }>(db, "SELECT id FROM production_orders WHERE status='COMPLETED' ORDER BY id DESC LIMIT 1")!.id;
-    tx(db, () => M.reverseProduction(db, SYSTEM, oid, 'oops')); tx(db, () => MT.deleteDoc(db, SYSTEM, 'production', oid));
-    expect(bad(db)).toEqual([]);
+    tx(db, () => B.reversePurchase(db, SYSTEM, pid, 'oops')); expect(() => tx(db, () => MT.deleteDoc(db, SYSTEM, 'purchase', pid))).toThrow(/already reversed/); expect(bad(db)).toEqual([]);
+    const p2 = tx(db, () => B.createPurchase(db, SYSTEM, { supplierId: sup, lines: [{ itemId: item, qty: 3, rate: 100 }] }));
+    tx(db, () => MT.deleteDoc(db, SYSTEM, 'purchase', p2)); expect(bad(db)).toEqual([]);
   });
   it("the customer's case: a leftover reversal row of a deleted purchase is found and removed", () => {
     const db = demo(); const sup = one<{ id: number }>(db, 'SELECT id FROM suppliers LIMIT 1')!.id, item = one<{ id: number }>(db, "SELECT id FROM items WHERE item_type='RAW' LIMIT 1")!.id;

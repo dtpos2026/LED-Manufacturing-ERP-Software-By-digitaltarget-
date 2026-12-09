@@ -86,7 +86,7 @@ export function stockIn(db: Db, m: Mv & { unitCost: number }): void {
   const q0 = c?.qty ?? 0, a0 = c?.avg_cost ?? 0, q1 = r3(q0 + m.qty);
   const avg = q1 > 0 ? (q0 * a0 + m.qty * m.unitCost) / q1 : m.unitCost;
   run(db, 'INSERT INTO stock_cost(warehouse_id,item_id,qty,avg_cost) VALUES (?,?,?,?) ON CONFLICT(warehouse_id,item_id) DO UPDATE SET qty=excluded.qty, avg_cost=excluded.avg_cost', m.wh, m.item, q1, avg);
-  run(db, 'INSERT INTO stock_transactions(txn_date,warehouse_id,item_id,qty_in,unit_cost,ref_type,ref_id,batch_no,note,reversal_of) VALUES (?,?,?,?,?,?,?,?,?,?)', m.date, m.wh, m.item, m.qty, Math.round(m.unitCost), m.refType, m.refId ?? null, m.batch ?? null, m.note ?? null, m.reversalOf ?? null);
+  run(db, 'INSERT INTO stock_transactions(txn_date,warehouse_id,item_id,qty_in,unit_cost,ref_type,ref_id,batch_no,note,reversal_of) VALUES (?,?,?,?,?,?,?,?,?,?)', m.date, m.wh, m.item, m.qty, m.unitCost, m.refType, m.refId ?? null, m.batch ?? null, m.note ?? null, m.reversalOf ?? null);
 }
 /** Issues stock at the current moving-average cost. Returns the unit cost used. */
 export function stockOut(db: Db, m: Mv): number {
@@ -95,7 +95,7 @@ export function stockOut(db: Db, m: Mv): number {
   const have = stockQty(db, m.wh, m.item);
   if (have + 0.0005 < m.qty) { const n = one<{ name: string }>(db, 'SELECT name FROM items WHERE id=?', m.item)?.name; throw new AppError('INSUFFICIENT_STOCK', `Insufficient stock for ${n}: have ${have}, need ${m.qty}`); }
   const avg = c?.avg_cost ?? 0;
-  run(db, 'INSERT INTO stock_transactions(txn_date,warehouse_id,item_id,qty_out,unit_cost,ref_type,ref_id,batch_no,note,reversal_of) VALUES (?,?,?,?,?,?,?,?,?,?)', m.date, m.wh, m.item, m.qty, Math.round(avg), m.refType, m.refId ?? null, m.batch ?? null, m.note ?? null, m.reversalOf ?? null);
+  run(db, 'INSERT INTO stock_transactions(txn_date,warehouse_id,item_id,qty_out,unit_cost,ref_type,ref_id,batch_no,note,reversal_of) VALUES (?,?,?,?,?,?,?,?,?,?)', m.date, m.wh, m.item, m.qty, avg, m.refType, m.refId ?? null, m.batch ?? null, m.note ?? null, m.reversalOf ?? null);
   run(db, 'UPDATE stock_cost SET qty = ? WHERE warehouse_id=? AND item_id=?', r3((c?.qty ?? 0) - m.qty), m.wh, m.item);
   return avg;
 }

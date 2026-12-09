@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2 - Calculation hardening (random-operation test)
+- New stress test: 750 random actions (purchases, payments, edits, sales, production, reversals, deletes) with the whole-software audit run after every action. It found and fixed:
+  - Reversing a production run left a small cost difference between the books and the stock value; the difference is now booked as a visible cost-variance entry.
+  - Raw material restored after reversing a production run now returns at its exact cost (it used a rounded one).
+  - Stock costs are stored at full precision instead of rounded to the paisa.
+- Delete is now safe for the books: a purchase, production run or sale cannot be deleted once later stock movements were priced on top of it, or after it was reversed or edited. Use Reverse (history stays, stock and accounts are corrected) or Edit instead.
+
 ## 1.5.1 - Leftover stock from deleted documents
 - Found with a real customer backup: a purchase that was reversed and then deleted (older versions) left its stock-out rows behind, so a later purchase showed no stock and the books were PKR 2.8 lakh away from the stock value.
 - Data accuracy has a new check, "No stock movement belongs to a deleted document". "Fix automatically" removes those leftover rows, re-syncs stock and rebuilds average costs. On that backup it took every check to green.
