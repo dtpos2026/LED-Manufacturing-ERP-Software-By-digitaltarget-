@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.9 - Whole-software accuracy audit
+- New Settings > Data accuracy: 11 cross-checks run over the whole software. Books balance; stock on every screen equals the stock ledger; no negative stock; inventory value in the books equals stock value; customer/supplier balances equal the books; invoice Paid/Unpaid status matches payments; invoice lines add up; every sale, purchase and production run matches the stock ledger; no document without its accounting entry.
+- Any problem is listed with the document number. Stock figures and invoice status can be corrected with "Fix automatically".
+- The dashboard Production strip shows the result ("Data check: 11/11 passed") on every screen design.
+- Fixed: reversing or editing a purchase booked the cost variance with the wrong sign, which could leave the books a few rupees away from the stock value.
+
 ## 1.4.8 - Dashboard stock now matches every other screen
 - The dashboard read stock from the stock ledger while Warehouses, Finished Stock and the reports read the stock table, so one item could show 200 on the dashboard and 750 elsewhere. The dashboard now uses the same figures as the rest of the software.
 - The Production strip checks both against each other. If any item differs it names the item (screens say X, ledger says Y) and offers "Fix stock figures", which makes every screen equal the ledger total.

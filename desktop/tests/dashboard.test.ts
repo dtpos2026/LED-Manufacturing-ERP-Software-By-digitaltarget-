@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
 import { openDb, migrate } from '../electron/db/database';
-import { dashboardSummary, repairStock, stockDrift } from '../electron/services/dashboard';
+import { dashboardSummary } from '../electron/services/dashboard';
+import { stockDrift, repairAll } from '../electron/services/integrity';
 import { saveParty } from '../electron/services/parties';
 import { SYSTEM } from '../electron/services/core';
 
@@ -45,12 +46,12 @@ describe('dashboard summary', () => {
     expect(a.check.details[0]).toMatchObject({ orderNo: 'P2', expected: 100, ledger: 90 });
   });
   it('dashboard stock follows the same figures as Warehouses and flags/repairs drift against the ledger', () => {
-    repairStock(db);                                                                       // earlier test rows were written straight into the ledger
+    repairAll(db, SYSTEM);                                                                 // earlier test rows were written straight into the ledger
     db.exec("UPDATE stock_cost SET qty=750 WHERE warehouse_id=2 AND item_id=2");           // screens say 750, ledger says 8890
     const a = dashboardSummary(db, '2026-12-05');
     expect(a.trade[0].qty).toBe(750);                                                      // same number the Warehouses page shows
     expect(a.analysis.drift).toEqual([{ wh: 'TRADE', name: 'LED Bulb 9W', shown: 750, ledger: 8890 }]);
-    expect(repairStock(db)).toBe(1);
+    expect(repairAll(db, SYSTEM).stock).toBe(1);
     expect(stockDrift(db)).toHaveLength(0);
     expect(dashboardSummary(db, '2026-12-05').trade[0].qty).toBe(8890);
   });

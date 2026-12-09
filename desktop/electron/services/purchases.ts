@@ -62,7 +62,7 @@ function unpost(db: Db, ctx: Ctx, p: any, reason: string, date: string): number 
   const jr = reverseJournal(db, ctx, p.journal_entry_id, date, reason);
   // The cost removed from stock can differ slightly from the original value if the average moved; the difference is booked, not hidden.
   const diff = p.total - removed;
-  if (diff !== 0) postJournal(db, ctx, { date, description: `Cost variance on reversal of ${p.invoice_no}`, refType: 'PURCHASE', refId: p.id, lines: [{ account: '5300', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }, { account: '1200', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }] });
+  if (diff !== 0) postJournal(db, ctx, { date, description: `Cost variance on reversal of ${p.invoice_no}`, refType: 'PURCHASE', refId: p.id, lines: [{ account: '5300', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }, { account: '1200', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }] });
   return jr;
 }
 

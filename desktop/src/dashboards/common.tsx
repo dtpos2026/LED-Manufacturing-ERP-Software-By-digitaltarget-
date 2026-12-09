@@ -113,9 +113,11 @@ export function ProductionStrip({ s, reload }: { s: DashboardSummary; reload: ()
         {a.byProduct.filter((p) => p.produced || p.sold).slice(0, 3).map((p) => `${p.name}: ${n(p.produced)} made / ${n(p.sold)} sold / ${n(p.stock)} left`).join('  ·  ') || 'No production in this period'}</div>
       <div className={`ml-auto text-[13px] font-bold whitespace-nowrap ${ok ? 'text-green-700' : 'text-red-600'}`} title={a.check.details.map((d) => `${d.orderNo}: record ${d.expected}, ledger ${d.ledger}`).join('\n')}>
         {ok ? `✓ Ledger matches production records (${a.check.orders} runs, 100%)` : `⚠ ${a.check.mismatched} of ${a.check.orders} runs differ from stock ledger (${pct}% accurate)`}</div>
+      <a href="#/settings" className={`text-[13px] font-bold whitespace-nowrap underline ${a.health.failed ? 'text-red-600' : 'text-green-700'}`} title={a.health.failedTitles.join('\n')}>
+        {a.health.failed ? `⚠ Data check: ${a.health.failed} of ${a.health.total} need attention` : `✓ Data check: ${a.health.total}/${a.health.total} passed`}</a>
       {a.drift.length > 0 && <div className="basis-full flex items-center gap-3 text-[13px] text-red-600" title={a.drift.map((d) => `${d.name} (${d.wh}): screens show ${n(d.shown)}, ledger says ${n(d.ledger)}`).join('\n')}>
         <b>⚠ {a.drift.length} item(s) show a different stock on some screens than the stock ledger: {a.drift.slice(0, 3).map((d) => `${d.name} ${n(d.shown)} vs ${n(d.ledger)}`).join(', ')}.</b>
-        <button className="px-3 py-1 rounded border border-red-300 font-semibold" disabled={fixing} onClick={async () => { setFixing(true); try { await call('dashboard:repairStock'); } finally { setFixing(false); reload(); } }}>Fix stock figures</button></div>}
+        <button className="px-3 py-1 rounded border border-red-300 font-semibold" disabled={fixing} onClick={async () => { setFixing(true); try { await call('health:repair'); } finally { setFixing(false); reload(); } }}>Fix stock figures</button></div>}
     </section>
   );
 }

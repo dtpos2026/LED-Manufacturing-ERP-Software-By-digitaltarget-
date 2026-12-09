@@ -1,0 +1,104 @@
+import type { Db } from '../db/database';
+import { Ctx, all, one, audit, run } from './core';
+
+export interface Check { id: string; title: string; ok: boolean; fixable: boolean; summary: string; rows: string[] }
+const n = (db: Db, sql: string, ...a: any[]) => Number(one<{ v: number | null }>(db, sql, ...a)?.v ?? 0);
+const rs = (p: number) => 'PKR ' + (p / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 });
+const mk = (id: string, title: string, rows: string[], okText: string, badText: (c: number) => string, fixable = false): Check =>
+  ({ id, title, ok: rows.length === 0, fixable, summary: rows.length === 0 ? okText : badText(rows.length), rows: rows.slice(0, 25) });
+
+/** Items whose stock figure (Warehouses, Finished Stock, reports) differs from the ledger total. */
+export function stockDrift(db: Db) {
+  return all<{ wh: string; name: string; shown: number; ledger: number }>(db, `
+    SELECT w.code wh, i.name, COALESCE(c.qty,0) shown, COALESCE(l.q,0) ledger FROM (SELECT warehouse_id, item_id FROM stock_cost UNION SELECT warehouse_id, item_id FROM stock_transactions) k
+    JOIN warehouses w ON w.id=k.warehouse_id JOIN items i ON i.id=k.item_id
+    LEFT JOIN stock_cost c ON c.warehouse_id=k.warehouse_id AND c.item_id=k.item_id
+    LEFT JOIN (SELECT warehouse_id, item_id, SUM(qty_in-qty_out) q FROM stock_transactions GROUP BY 1,2) l ON l.warehouse_id=k.warehouse_id AND l.item_id=k.item_id
+    WHERE ABS(COALESCE(c.qty,0) - COALESCE(l.q,0)) > 0.0005 ORDER BY i.name`);
+}
+const payStatus = (paid: number, total: number) => (paid <= 0 ? 'UNPAID' : paid >= total ? 'PAID' : 'PARTIAL');
+
+/** Runs every cross-check between documents, the stock ledger and the books. Read-only. */
+export function runAudit(db: Db): { at: string; checks: Check[]; failed: number } {
+  const checks: Check[] = [];
+  // 1. books
+  const dr = n(db, 'SELECT SUM(l.debit) v FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.is_posted=1'), cr = n(db, 'SELECT SUM(l.credit) v FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.is_posted=1');
+  const unbal = all<any>(db, 'SELECT e.entry_no, SUM(l.debit) d, SUM(l.credit) c FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id=e.id GROUP BY e.id HAVING d<>c');
+  checks.push(mk('books', 'Books balance (debits = credits)', [...(dr !== cr ? [`Total debit ${rs(dr)} ≠ total credit ${rs(cr)}`] : []), ...unbal.map((u) => `Entry ${u.entry_no}: debit ${rs(u.d)} vs credit ${rs(u.c)}`)], `Every entry balances (${rs(dr)} each side).`, (c) => `${c} problem(s) in the books.`));
+  // 2. stock figures vs ledger
+  const drift = stockDrift(db);
+  checks.push(mk('stock-drift', 'Stock on every screen equals the stock ledger', drift.map((d) => `${d.name} (${d.wh}): screens show ${d.shown}, ledger says ${d.ledger}`), 'All stock figures equal the ledger.', (c) => `${c} item(s) show a different stock than the ledger.`, true));
+  // 3. negative stock
+  const neg = all<any>(db, 'SELECT i.name, w.code, ROUND(SUM(t.qty_in-t.qty_out),3) q FROM stock_transactions t JOIN items i ON i.id=t.item_id JOIN warehouses w ON w.id=t.warehouse_id GROUP BY t.warehouse_id, t.item_id HAVING q < -0.0005');
+  checks.push(mk('negative', 'No stock is below zero', neg.map((r) => `${r.name} (${r.code}): ${r.q}`), 'No negative stock.', (c) => `${c} item(s) have negative stock.`));
+  // 4. inventory value vs GL
+  const glBal = (code: string) => n(db, "SELECT SUM(l.debit-l.credit) v FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id WHERE e.is_posted=1 AND a.code=?", code);
+  const val = (wh: string) => n(db, 'SELECT SUM(c.qty*c.avg_cost) v FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code=?', wh);
+  const invRows: string[] = [];
+  for (const [code, wh, nm] of [['1200', 'ASSEMBLY', 'Raw material'], ['1210', 'TRADE', 'Finished goods'], ['1230', 'DEFECTIVE', 'Defective']] as const) {
+    const g = glBal(code), s = Math.round(val(wh)), tol = Math.max(100, 5 * n(db, 'SELECT COUNT(*) v FROM stock_transactions t JOIN warehouses w ON w.id=t.warehouse_id WHERE w.code=?', wh));
+    if (Math.abs(g - s) > tol) invRows.push(`${nm}: books ${rs(g)} vs stock value ${rs(s)} (difference ${rs(g - s)})`);
+  }
+  checks.push(mk('inventory-value', 'Inventory value in the books equals the stock value', invRows, 'Books and stock value agree (within rounding).', (c) => `${c} warehouse(s) differ between books and stock.`));
+  // 5. receivable / payable
+  const ar = glBal('1100'), arS = n(db, 'SELECT SUM(balance) v FROM customer_balances'), ap = -glBal('2000'), apS = n(db, 'SELECT SUM(balance) v FROM supplier_balances');
+  const partyRows: string[] = [];
+  if (ar !== arS) partyRows.push(`Customers: books ${rs(ar)} vs customer list ${rs(arS)}`);
+  if (ap !== apS) partyRows.push(`Suppliers: books ${rs(ap)} vs supplier list ${rs(apS)}`);
+  checks.push(mk('parties', 'Customer and supplier balances equal the books', partyRows, `Receivable ${rs(arS)} and payable ${rs(apS)} agree with the books.`, (c) => `${c} control balance(s) differ.`));
+  // 6. invoice payment status
+  const pay: string[] = [];
+  for (const [t, noCol, rcpt, link] of [['sales_invoices', 'invoice_no', 'receipts', 'sales_invoice_id'], ['purchase_invoices', 'invoice_no', 'payments', 'purchase_invoice_id']] as const)
+    for (const r of all<any>(db, `SELECT i.id, i.${noCol} no, i.total, i.paid_amount paid, i.payment_status st, COALESCE((SELECT SUM(amount) FROM ${rcpt} v WHERE v.${link}=i.id AND v.status='POSTED'),0) later FROM ${t} i WHERE i.status='POSTED'`)) {
+      if (r.paid > r.total || r.paid < 0) pay.push(`${r.no}: paid ${rs(r.paid)} is outside 0..${rs(r.total)}`);
+      else if (payStatus(r.paid, r.total) !== r.st) pay.push(`${r.no}: shows ${r.st} but paid ${rs(r.paid)} of ${rs(r.total)}`);
+      if (r.later > r.paid) pay.push(`${r.no}: vouchers total ${rs(r.later)} but invoice records only ${rs(r.paid)} paid`);
+    }
+  checks.push(mk('payment-status', 'Invoice paid / unpaid status matches the amounts', pay, 'Every invoice status matches its payments.', (c) => `${c} invoice(s) with a wrong payment status.`, true));
+  // 7. invoice arithmetic
+  const arith: string[] = [];
+  for (const r of all<any>(db, "SELECT s.invoice_no no, s.subtotal, s.discount, s.total, COALESCE((SELECT SUM(amount) FROM sales_items WHERE invoice_id=s.id),0) lines FROM sales_invoices s WHERE s.status='POSTED'")) if (r.lines !== r.subtotal || r.subtotal - r.discount !== r.total) arith.push(`Sale ${r.no}: lines ${rs(r.lines)}, subtotal ${rs(r.subtotal)}, discount ${rs(r.discount)}, total ${rs(r.total)}`);
+  for (const r of all<any>(db, "SELECT p.invoice_no no, p.subtotal, p.freight, p.total, COALESCE((SELECT SUM(amount) FROM purchase_items WHERE invoice_id=p.id),0) lines FROM purchase_invoices p WHERE p.status='POSTED'")) if (r.lines !== r.subtotal || r.subtotal + r.freight !== r.total) arith.push(`Purchase ${r.no}: lines ${rs(r.lines)}, freight ${rs(r.freight)}, total ${rs(r.total)}`);
+  checks.push(mk('arithmetic', 'Invoice lines add up to invoice totals', arith, 'All sale and purchase totals add up.', (c) => `${c} invoice(s) do not add up.`));
+  // 8. sales vs stock ledger
+  const sale = all<any>(db, `SELECT s.invoice_no no, si.product_item_id item, SUM(si.qty) q, COALESCE((SELECT SUM(qty_out) FROM stock_transactions t WHERE t.ref_type='SALE' AND t.ref_id=s.id AND t.item_id=si.product_item_id),0) l
+    FROM sales_invoices s JOIN sales_items si ON si.invoice_id=s.id WHERE s.status='POSTED' GROUP BY s.id, si.product_item_id HAVING ABS(q-l)>0.0005`);
+  checks.push(mk('sales-stock', 'Every sold piece left stock exactly once', sale.map((r) => `Invoice ${r.no}: sold ${r.q}, ledger issued ${r.l}`), 'Sales match the stock ledger.', (c) => `${c} sale line(s) differ from the stock ledger.`));
+  // 9. purchases vs stock ledger (an edited purchase leaves a cancelled pair behind: those cancel out)
+  const pur = all<any>(db, `SELECT p.invoice_no no, pi.item_id item, SUM(pi.qty) q,
+      COALESCE((SELECT SUM(qty_in) FROM stock_transactions t WHERE t.ref_type='PURCHASE' AND t.ref_id=p.id AND t.item_id=pi.item_id),0)
+      - COALESCE((SELECT SUM(qty_out) FROM stock_transactions t WHERE t.ref_type='REVERSAL' AND t.ref_id=p.id AND t.item_id=pi.item_id AND t.note='Reversal of '||p.invoice_no),0) l
+    FROM purchase_invoices p JOIN purchase_items pi ON pi.invoice_id=p.id WHERE p.status='POSTED' GROUP BY p.id, pi.item_id HAVING ABS(q-l)>0.0005`);
+  checks.push(mk('purchase-stock', 'Every purchased piece entered stock exactly once', pur.map((r) => `Purchase ${r.no}: bought ${r.q}, ledger received ${r.l}`), 'Purchases match the stock ledger.', (c) => `${c} purchase line(s) differ from the stock ledger.`));
+  // 10. production vs ledger
+  const prod = all<any>(db, `SELECT o.order_no no, o.status, o.qty_produced q, COALESCE((SELECT SUM(qty_in) FROM stock_transactions WHERE ref_type='PRODUCTION_OUTPUT' AND ref_id=o.id AND item_id=o.product_item_id),0) made,
+      COALESCE((SELECT SUM(qty_out) FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=o.id AND item_id=o.product_item_id),0) undone FROM production_orders o`)
+    .filter((o) => Math.abs(o.made - o.q) > 0.0005 || (o.status === 'COMPLETED' ? o.undone > 0.0005 : Math.abs(o.undone - o.q) > 0.0005));
+  checks.push(mk('production', 'Every production run matches the stock ledger', prod.map((o) => `${o.no}: record ${o.q}, ledger ${o.made - o.undone}`), 'Production records match the stock ledger.', (c) => `${c} production run(s) differ from the stock ledger.`));
+  // 11. orphans
+  const orph = [
+    ...all<any>(db, 'SELECT voucher_no no FROM payments p WHERE purchase_invoice_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM purchase_invoices i WHERE i.id=p.purchase_invoice_id)').map((r) => `Payment ${r.no} points to a missing invoice`),
+    ...all<any>(db, 'SELECT voucher_no no FROM receipts p WHERE sales_invoice_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sales_invoices i WHERE i.id=p.sales_invoice_id)').map((r) => `Receipt ${r.no} points to a missing invoice`),
+    ...all<any>(db, "SELECT e.entry_no no FROM journal_entries e WHERE NOT EXISTS (SELECT 1 FROM journal_entry_lines l WHERE l.entry_id=e.id)").map((r) => `Entry ${r.no} has no lines`),
+    ...all<any>(db, "SELECT invoice_no no FROM sales_invoices s WHERE status='POSTED' AND (journal_entry_id IS NULL OR NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=s.journal_entry_id AND e.status='POSTED'))").map((r) => `Sale ${r.no} has no live accounting entry`),
+    ...all<any>(db, "SELECT invoice_no no FROM purchase_invoices s WHERE status='POSTED' AND (journal_entry_id IS NULL OR NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=s.journal_entry_id AND e.status='POSTED'))").map((r) => `Purchase ${r.no} has no live accounting entry`),
+  ];
+  checks.push(mk('links', 'No document is missing its accounting entry or link', orph, 'All documents are linked to their entries.', (c) => `${c} broken link(s).`));
+  const at = new Date().toISOString();
+  return { at, checks, failed: checks.filter((c) => !c.ok).length };
+}
+
+/** Safe automatic repairs: stock figures follow the ledger; invoice status follows its amounts. Returns what was changed. */
+export function repairAll(db: Db, ctx: Ctx): { stock: number; status: number } {
+  const stock = stockDrift(db).length;
+  db.exec(`INSERT OR IGNORE INTO stock_cost(warehouse_id,item_id,qty,avg_cost)
+      SELECT warehouse_id, item_id, 0, COALESCE((SELECT unit_cost FROM stock_transactions t WHERE t.warehouse_id=s.warehouse_id AND t.item_id=s.item_id AND qty_in>0 ORDER BY id DESC LIMIT 1),0) FROM stock_transactions s GROUP BY warehouse_id, item_id;
+    UPDATE stock_cost SET qty = ROUND(COALESCE((SELECT SUM(qty_in-qty_out) FROM stock_transactions s WHERE s.warehouse_id=stock_cost.warehouse_id AND s.item_id=stock_cost.item_id),0),3)`);
+  let status = 0;
+  for (const t of ['sales_invoices', 'purchase_invoices'])
+    for (const r of all<any>(db, `SELECT id, total, paid_amount, payment_status FROM ${t} WHERE status='POSTED'`)) {
+      const st = payStatus(r.paid_amount, r.total); if (st !== r.payment_status) { run(db, `UPDATE ${t} SET payment_status=? WHERE id=?`, st, r.id); status++; }
+    }
+  audit(db, ctx, 'data.repair', undefined, undefined, { stock, status });
+  return { stock, status };
+}

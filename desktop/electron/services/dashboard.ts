@@ -13,23 +13,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 /** Today on THIS computer's clock. (toISOString() is UTC: in Pakistan, between midnight and 5 am it still says yesterday, so the dashboard missed that day's work.) */
 const localIso = (d = new Date()) => iso(new Date(d.getTime() - d.getTimezoneOffset() * 60_000));
 
-/** Items whose stock figure (used by Warehouses, Finished Stock and reports) differs from what the stock ledger adds up to. */
-export function stockDrift(db: Db) {
-  return all<{ wh: string; name: string; shown: number; ledger: number }>(db, `
-    SELECT w.code wh, i.name, COALESCE(c.qty,0) shown, COALESCE(l.q,0) ledger FROM (SELECT warehouse_id, item_id FROM stock_cost UNION SELECT warehouse_id, item_id FROM stock_transactions) k
-    JOIN warehouses w ON w.id=k.warehouse_id JOIN items i ON i.id=k.item_id
-    LEFT JOIN stock_cost c ON c.warehouse_id=k.warehouse_id AND c.item_id=k.item_id
-    LEFT JOIN (SELECT warehouse_id, item_id, SUM(qty_in-qty_out) q FROM stock_transactions GROUP BY 1,2) l ON l.warehouse_id=k.warehouse_id AND l.item_id=k.item_id
-    WHERE ABS(COALESCE(c.qty,0) - COALESCE(l.q,0)) > 0.0005 ORDER BY i.name`);
-}
-/** Makes every stock figure equal to the ledger total (the ledger is the record that cannot be edited). Average cost is kept. */
-export function repairStock(db: Db): number {
-  const bad = stockDrift(db);
-  db.exec(`INSERT OR IGNORE INTO stock_cost(warehouse_id,item_id,qty,avg_cost)
-      SELECT warehouse_id, item_id, 0, COALESCE((SELECT unit_cost FROM stock_transactions t WHERE t.warehouse_id=s.warehouse_id AND t.item_id=s.item_id AND qty_in>0 ORDER BY id DESC LIMIT 1),0) FROM stock_transactions s GROUP BY warehouse_id, item_id;
-    UPDATE stock_cost SET qty = ROUND(COALESCE((SELECT SUM(qty_in-qty_out) FROM stock_transactions s WHERE s.warehouse_id=stock_cost.warehouse_id AND s.item_id=stock_cost.item_id),0),3)`);
-  return bad.length;
-}
+import { stockDrift, runAudit } from './integrity';
 export function dashboardSummary(db: Db, todayIso: string = localIso(), range: DashboardRange = 'month'): DashboardSummary {
   const day = (offset: number) => { const d = new Date(todayIso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + offset); return iso(d); };
   const sumSales = (d: string) => one<{ v: number }>(db, `SELECT COALESCE(SUM(total),0) v FROM sales_invoices WHERE invoice_date=? AND status='POSTED'`, d).v;
@@ -88,6 +72,7 @@ export function dashboardSummary(db: Db, todayIso: string = localIso(), range: D
   const analysis = { from: rg[0], to: rg[1], produced, reversed, sold: one<{ v: number }>(db, `SELECT COALESCE(SUM(si.qty),0) v FROM sales_items si JOIN sales_invoices s ON s.id=si.invoice_id WHERE s.status='POSTED' AND s.invoice_date BETWEEN ? AND ?`, rg[0], rg[1]).v,
     returned: ledger('SALE_RETURN', 'qty_in'), stockNow: finStock('TRADE'), defective: finStock('DEFECTIVE'), byProduct,
     drift: stockDrift(db),
+    health: (({ checks, failed }) => ({ total: checks.length, failed, failedTitles: checks.filter((c) => !c.ok).map((c) => c.title) }))(runAudit(db)),
     check: { orders: orders.length, mismatched: bad.length, details: bad.slice(0, 5).map((o) => ({ orderNo: o.order_no, expected: o.expected, ledger: o.made - o.undone })) } };
 
   return {
