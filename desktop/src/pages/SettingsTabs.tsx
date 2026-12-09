@@ -124,13 +124,15 @@ export function HealthTab() {
   const q = useQuery<{ at: string; failed: number; checks: { id: string; title: string; ok: boolean; fixable: boolean; summary: string; rows: string[] }[] }>('health:run');
   const { act, busy } = useAct(); const { can } = useAuth(); const d = q.data; const fixable = d?.checks.some((c) => !c.ok && c.fixable);
   const fix = async () => { const r = await act<{ stock: number; status: number }>('health:repair', undefined, 'Figures corrected'); if (r) q.reload(); };
+  const [adj, setAdj] = useState(false); const invBad = d?.checks.some((c) => c.id === 'inventory-value' && !c.ok) && !d?.checks.some((c) => c.id === 'cost-drift' && !c.ok);
   return <div className="card p-5 max-w-4xl">
     <div className="flex items-center gap-3 mb-3"><ShieldCheck size={22} className={d?.failed ? 'text-red-600' : 'text-emerald-600'} />
       <div className="font-bold text-lg">{!d ? 'Checking…' : d.failed === 0 ? `100% accurate: all ${d.checks.length} checks passed` : `${d.failed} of ${d.checks.length} checks need attention`}</div>
-      <div className="flex-1" /><Btn onClick={() => q.reload()} disabled={q.loading}>Run again</Btn>{fixable && can('accounts.post') && <Btn kind="primary" disabled={busy} onClick={fix}>Fix automatically</Btn>}</div>
+      <div className="flex-1" /><Btn onClick={() => q.reload()} disabled={q.loading}>Run again</Btn>{fixable && can('accounts.post') && <Btn kind="primary" disabled={busy} onClick={fix}>Fix automatically</Btn>}{invBad && can('accounts.post') && <Btn disabled={busy} onClick={() => setAdj(true)}>Post adjusting entry</Btn>}</div>
     <p className="text-sm text-muted mb-4">Compares sales, purchases, production, payments, stock and the accounting books with each other. Stock figures and invoice paid-status can be corrected automatically. Anything else is listed with the document number so it can be fixed by editing or reversing that document.</p>
     <ul className="space-y-2">{d?.checks.map((c) => <li key={c.id} className={`rounded-lg border px-3 py-2 ${c.ok ? 'border-emerald-200 bg-emerald-50/50' : 'border-red-200 bg-red-50/60'}`}>
       <div className="flex gap-2 text-sm"><b className={c.ok ? 'text-emerald-700' : 'text-red-700'}>{c.ok ? '✓' : '⚠'}</b><div><div className="font-semibold">{c.title}{!c.ok && c.fixable && <span className="ml-2 text-xs font-normal text-muted">(can be fixed automatically)</span>}</div><div className="text-muted">{c.summary}</div></div></div>
       {c.rows.length > 0 && <ul className="mt-1 ml-6 text-xs list-disc space-y-0.5">{c.rows.map((r, i) => <li key={i}>{r}</li>)}</ul>}</li>)}</ul>
+    {adj && <ReasonDialog title="Post adjusting entry" confirm="Post entry" onClose={() => setAdj(false)} onSubmit={async (reason) => { const r = await act<{ posted: number; total: number }>('health:adjustInventory', { reason }, 'Adjusting entry posted'); setAdj(false); if (r) q.reload(); }} />}
     {d && <p className="text-xs text-muted mt-3">Last checked {new Date(d.at).toLocaleString()}</p>}</div>;
 }

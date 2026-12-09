@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 - Data accuracy: cost repair and adjusting entry
+- New check "Stock value is consistent with the ledger": rebuilds every item's moving-average cost by replaying the stock ledger. A wrong average cost (left behind by old stock-figure drift) is shown per item and corrected by "Fix automatically". Before, only quantities were corrected.
+- "Inventory value in the books equals the stock value" now also shows the ledger rebuild for reference. If the stock side is right and the books carry an old wrong entry, "Post adjusting entry" brings the books to the stock value with ONE visible, reversible entry (other side: Cost variance). Differences that are only rounding are never posted.
+
 ## 1.4.9 - Whole-software accuracy audit
 - New Settings > Data accuracy: 11 cross-checks run over the whole software. Books balance; stock on every screen equals the stock ledger; no negative stock; inventory value in the books equals stock value; customer/supplier balances equal the books; invoice Paid/Unpaid status matches payments; invoice lines add up; every sale, purchase and production run matches the stock ledger; no document without its accounting entry.
 - Any problem is listed with the document number. Stock figures and invoice status can be corrected with "Fix automatically".

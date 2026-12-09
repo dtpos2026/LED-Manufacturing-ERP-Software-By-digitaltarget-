@@ -36,7 +36,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.9', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.5.0', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -50,6 +50,7 @@ export const registry: Record<string, Entry> = {
   'auth:changePassword': W('', (e, p, c) => auth.changeOwnPassword(e.db, c, str(p?.oldPassword), str(p?.newPassword))),
 
   'health:run': R('dashboard.view', ({ db }) => IG.runAudit(db)),
+  'health:adjustInventory': W('accounts.post', ({ db }, p, c) => IG.adjustInventoryToStock(db, c, String(p?.reason ?? ''))),
   'health:repair': W('accounts.post', ({ db }, _p, c) => IG.repairAll(db, c)),
   'dashboard:summary': R('dashboard.view', ({ db }, p) => dashboardSummary(db, undefined, z.object({ range: z.enum(['month', 'week']).default('month') }).parse(p ?? {}).range)),
 

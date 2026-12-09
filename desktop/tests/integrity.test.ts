@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
 import { openDb, migrate, tx } from '../electron/db/database';
-import { SYSTEM, one, all } from '../electron/services/core';
+import { SYSTEM, one, all, postJournal } from '../electron/services/core';
 import { loadDemo } from '../electron/services/demo';
-import { runAudit, repairAll } from '../electron/services/integrity';
+import { runAudit, repairAll, adjustInventoryToStock } from '../electron/services/integrity';
 import * as B from '../electron/services/purchases';
 import * as MT from '../electron/services/maintenance';
 
@@ -32,5 +32,19 @@ describe('whole-software audit', () => {
     const fixed = repairAll(db, SYSTEM); expect(fixed.stock).toBe(1); expect(fixed.status).toBeGreaterThanOrEqual(1);
     expect(bad(db)).toEqual([]);
     expect(all(db, 'SELECT 1 FROM stock_cost').length).toBeGreaterThan(0);
+  });
+  it('a wrong average cost is detected and rebuilt from the ledger', () => {
+    const db = demo();
+    db.exec("UPDATE stock_cost SET avg_cost = avg_cost * 0.5 WHERE warehouse_id = (SELECT id FROM warehouses WHERE code='ASSEMBLY') AND qty > 0");
+    const names = runAudit(db).checks.filter((c) => !c.ok).map((c) => c.id); expect(names).toContain('cost-drift');
+    expect(repairAll(db, SYSTEM).cost).toBeGreaterThan(0);
+    expect(bad(db)).toEqual([]);
+  });
+  it('an old wrong entry in the books is shown and cleared by one visible adjusting entry', () => {
+    const db = demo();
+    tx(db, () => postJournal(db, SYSTEM, { date: '2026-01-01', description: 'old wrong entry', refType: 'MANUAL', lines: [{ account: '1200', debit: 28073077 }, { account: '3200', credit: 28073077 }] }));
+    expect(runAudit(db).checks.find((c) => c.id === 'inventory-value')!.ok).toBe(false);
+    expect(adjustInventoryToStock(db, SYSTEM, 'test').posted).toBe(1);
+    expect(bad(db)).toEqual([]);
   });
 });
