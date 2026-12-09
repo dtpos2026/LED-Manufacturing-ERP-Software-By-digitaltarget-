@@ -18,7 +18,7 @@ export function mockDashboard(range: 'month' | 'week' = 'month'): DashboardSumma
       { date: '2026-12-03', type: 'Return', description: 'Customer Return #R-004', amount: -1200000 },
     ],
     lowStock: [{ name: 'LED Chip 2835', qty: 450, min: 1000 }, { name: 'Packing Box (Small)', qty: 300, min: 1000 }, { name: 'Driver 12W', qty: 120, min: 500 }],
-    analysis: { from: days[0], to: '2026-12-05', produced: 5640, reversed: 0, sold: 5190, returned: 40, stockNow: 19500, defective: 25, byProduct: [{ name: 'LED Bulb 9W', produced: 2400, sold: 2100, stock: 8500 }, { name: 'LED Bulb 12W', produced: 2000, sold: 1900, stock: 6200 }], check: { orders: 14, mismatched: 0, details: [] } },
+    analysis: { from: days[0], to: '2026-12-05', produced: 5640, reversed: 0, sold: 5190, returned: 40, stockNow: 19500, defective: 25, byProduct: [{ name: 'LED Bulb 9W', produced: 2400, sold: 2100, stock: 8500 }, { name: 'LED Bulb 12W', produced: 2000, sold: 1900, stock: 6200 }], drift: [], check: { orders: 14, mismatched: 0, details: [] } },
     receivables: { total: 41200000, parties: 12 }, payables: { total: 27500000, parties: 8 }, totals: { customers: 12, suppliers: 8 },
   };
 }

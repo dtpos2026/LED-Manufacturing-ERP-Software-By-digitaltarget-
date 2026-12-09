@@ -18,7 +18,7 @@ const Tile = ({ to, label, icon: Icon, accent }: any) => (
 
 export default function SimpleDashboard() {
   const [range, setRange] = useState<DashboardRange>('month');
-  const { s, err } = useDashboard(range);
+  const { s, err, reload } = useDashboard(range);
   if (err) return <p className="text-red-600">Could not load dashboard: {err}</p>;
   if (!s) return <p className="text-muted">Loading…</p>;
   const pk = (n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK');
@@ -32,7 +32,7 @@ export default function SimpleDashboard() {
       <Kpi i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} icon={Factory} />
       <Kpi i={3} label="Cash Balance" value={s.cashBalance / 100} fmt={pk} icon={Wallet} dark />
     </div>
-    <ProductionStrip s={s} />
+    <ProductionStrip s={s} reload={reload} />
     <div className="grid grid-cols-[1.55fr_1fr] gap-5 mb-6 flex-1 min-h-[330px]">
       <Reveal i={4} className="h-full"><section className="card px-6 py-5 h-full flex flex-col"><div className="flex items-center justify-between mb-2">
         <h2 className="flex items-center gap-3 font-extrabold text-[27px]"><span style={{ color: 'var(--primary)' }}><BarChart3 size={34} strokeWidth={3} /></span>Sales Overview</h2>

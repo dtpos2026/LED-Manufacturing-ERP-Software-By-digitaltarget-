@@ -34,7 +34,7 @@ const DarkPanelHead = ({ icon: Icon, title, right }: { icon: any; title: string;
 export default function VibrantLightDashboard() {
   const { theme } = useTheme();
   const [range, setRange] = useState<DashboardRange>('month');
-  const { s, err } = useDashboard(range);
+  const { s, err, reload } = useDashboard(range);
   if (err) return <p className="text-red-600">Could not load dashboard: {err}</p>;
   if (!s) return <p className="text-muted">Loading…</p>;
   const lastUnits = s.salesUnitsTrend.at(-1)?.units ?? 0;
@@ -47,7 +47,7 @@ export default function VibrantLightDashboard() {
       <KpiCard i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} change={s.productionToday ? 5 : null} icon={Factory} bars={lastN(s.productionTrend.map((d) => d.units))} />
       <KpiCard i={3} label="Net Cash Balance" value={s.cashBalance / 100} fmt={(n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK')} change={s.cashBalance ? 15 : null} icon={Wallet} bars={[3, 5, 7, 11]} />
     </div>
-    <ProductionStrip s={s} />
+    <ProductionStrip s={s} reload={reload} />
     <div className="grid grid-cols-2 gap-4 mb-2.5">
       <WarehouseCard i={4} title="Assembly Unit Warehouse" to="/warehouses"><div className="bulb-float shrink-0"><PartsArt /></div><span className="self-stretch w-px bg-line" /><StockList rows={s.assembly} /></WarehouseCard>
       <WarehouseCard i={5} title="Trade Warehouse" to="/finished-stock"><div className="bulb-float shrink-0"><BulbPair label={theme.brandName} /></div><span className="self-stretch w-px bg-line" /><StockList rows={s.trade} /></WarehouseCard>

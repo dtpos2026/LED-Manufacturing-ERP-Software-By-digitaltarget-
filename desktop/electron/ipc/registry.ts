@@ -11,7 +11,7 @@ import * as M from '../services/production';
 import * as S from '../services/sales';
 import * as A from '../services/accounting';
 import * as K from '../services/backup';
-import { dashboardSummary } from '../services/dashboard';
+import { dashboardSummary, repairStock } from '../services/dashboard';
 import * as LIC from '../services/license';
 import * as MT from '../services/maintenance';
 import { loadDemo } from '../services/demo';
@@ -35,7 +35,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.7', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.4.8', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -48,6 +48,7 @@ export const registry: Record<string, Entry> = {
   'auth:logout': R(null, (e) => { e.setSession(null); return true; }),
   'auth:changePassword': W('', (e, p, c) => auth.changeOwnPassword(e.db, c, str(p?.oldPassword), str(p?.newPassword))),
 
+  'dashboard:repairStock': W('accounts.post', ({ db }) => ({ fixed: repairStock(db) })),
   'dashboard:summary': R('dashboard.view', ({ db }, p) => dashboardSummary(db, undefined, z.object({ range: z.enum(['month', 'week']).default('month') }).parse(p ?? {}).range)),
 
   // --- settings ---

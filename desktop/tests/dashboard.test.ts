@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
 import { openDb, migrate } from '../electron/db/database';
-import { dashboardSummary } from '../electron/services/dashboard';
+import { dashboardSummary, repairStock, stockDrift } from '../electron/services/dashboard';
 import { saveParty } from '../electron/services/parties';
 import { SYSTEM } from '../electron/services/core';
 
@@ -13,6 +13,7 @@ describe('dashboard summary', () => {
     INSERT INTO items(id,sku,name,item_type,min_stock) VALUES (1,'CHIP','LED Chip','RAW',1000),(2,'B9','LED Bulb 9W','FINISHED',0);
     INSERT INTO products(item_id) VALUES (2);
     INSERT INTO stock_transactions(txn_date,warehouse_id,item_id,qty_in,ref_type) VALUES ('2026-12-05',1,1,450,'OPENING'),('2026-12-05',2,2,8500,'OPENING');
+    INSERT INTO stock_cost(warehouse_id,item_id,qty,avg_cost) VALUES (1,1,450,0),(2,2,8500,0);
     INSERT INTO sales_invoices(invoice_no,customer_id,invoice_date,subtotal,total,payment_method,payment_status) VALUES ('1',(SELECT id FROM customers LIMIT 1),'2026-12-05',24850000,24850000,'CREDIT','UNPAID'),('0',(SELECT id FROM customers LIMIT 1),'2026-12-04',22190000,22190000,'CREDIT','UNPAID');`);
   const s = dashboardSummary(db, '2026-12-05');
   it('aggregates KPIs and stock by warehouse', () => {
@@ -42,5 +43,15 @@ describe('dashboard summary', () => {
     expect(a.check.orders).toBe(2);
     expect(a.check.mismatched).toBe(1);               // P2 says 100 but the ledger only received 90
     expect(a.check.details[0]).toMatchObject({ orderNo: 'P2', expected: 100, ledger: 90 });
+  });
+  it('dashboard stock follows the same figures as Warehouses and flags/repairs drift against the ledger', () => {
+    repairStock(db);                                                                       // earlier test rows were written straight into the ledger
+    db.exec("UPDATE stock_cost SET qty=750 WHERE warehouse_id=2 AND item_id=2");           // screens say 750, ledger says 8890
+    const a = dashboardSummary(db, '2026-12-05');
+    expect(a.trade[0].qty).toBe(750);                                                      // same number the Warehouses page shows
+    expect(a.analysis.drift).toEqual([{ wh: 'TRADE', name: 'LED Bulb 9W', shown: 750, ledger: 8890 }]);
+    expect(repairStock(db)).toBe(1);
+    expect(stockDrift(db)).toHaveLength(0);
+    expect(dashboardSummary(db, '2026-12-05').trade[0].qty).toBe(8890);
   });
 });

@@ -9,8 +9,9 @@ import { longDate } from '@/lib/format';
 export function useDashboard(range: DashboardRange) {
   const [s, setS] = useState<DashboardSummary | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => { call<DashboardSummary>('dashboard:summary', { range }).then(setS).catch((e) => setErr(String(e.message))); }, [range]);
-  return { s, err };
+  const [tick, setTick] = useState(0);
+  useEffect(() => { call<DashboardSummary>('dashboard:summary', { range }).then(setS).catch((e) => setErr(String(e.message))); }, [range, tick]);
+  return { s, err, reload: () => setTick((t) => t + 1) };
 }
 
 const OPTIONS: { v: DashboardRange; label: string }[] = [{ v: 'month', label: 'This Month' }, { v: 'week', label: 'Last 7 Days' }];
@@ -98,7 +99,8 @@ export function TxTable({ s, headClass = '' }: { s: DashboardSummary; headClass?
 export const Frame = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={className}>{children}</div>;
 
 /** Production reconciliation: made vs sold vs on the shelf for the chosen period, plus a check that the stock ledger agrees with the production records. */
-export function ProductionStrip({ s }: { s: DashboardSummary }) {
+export function ProductionStrip({ s, reload }: { s: DashboardSummary; reload: () => void }) {
+  const [fixing, setFixing] = useState(false);
   const a = s.analysis, ok = a.check.mismatched === 0;
   const pct = a.check.orders ? Math.round(((a.check.orders - a.check.mismatched) / a.check.orders) * 100) : 100;
   const n = (v: number) => Math.round(v).toLocaleString('en-PK');
@@ -111,6 +113,9 @@ export function ProductionStrip({ s }: { s: DashboardSummary }) {
         {a.byProduct.filter((p) => p.produced || p.sold).slice(0, 3).map((p) => `${p.name}: ${n(p.produced)} made / ${n(p.sold)} sold / ${n(p.stock)} left`).join('  ·  ') || 'No production in this period'}</div>
       <div className={`ml-auto text-[13px] font-bold whitespace-nowrap ${ok ? 'text-green-700' : 'text-red-600'}`} title={a.check.details.map((d) => `${d.orderNo}: record ${d.expected}, ledger ${d.ledger}`).join('\n')}>
         {ok ? `✓ Ledger matches production records (${a.check.orders} runs, 100%)` : `⚠ ${a.check.mismatched} of ${a.check.orders} runs differ from stock ledger (${pct}% accurate)`}</div>
+      {a.drift.length > 0 && <div className="basis-full flex items-center gap-3 text-[13px] text-red-600" title={a.drift.map((d) => `${d.name} (${d.wh}): screens show ${n(d.shown)}, ledger says ${n(d.ledger)}`).join('\n')}>
+        <b>⚠ {a.drift.length} item(s) show a different stock on some screens than the stock ledger: {a.drift.slice(0, 3).map((d) => `${d.name} ${n(d.shown)} vs ${n(d.ledger)}`).join(', ')}.</b>
+        <button className="px-3 py-1 rounded border border-red-300 font-semibold" disabled={fixing} onClick={async () => { setFixing(true); try { await call('dashboard:repairStock'); } finally { setFixing(false); reload(); } }}>Fix stock figures</button></div>}
     </section>
   );
 }

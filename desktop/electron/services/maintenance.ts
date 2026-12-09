@@ -119,6 +119,7 @@ export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
   db.exec(`DELETE FROM journal_entries WHERE id IN (${ids(je)})`);
   for (const [t, col] of k.children) db.exec(`DELETE FROM ${t} WHERE ${col}=${Number(id)}`);
   db.exec(`DELETE FROM ${k.table} WHERE id=${Number(id)}`);
+  db.exec('UPDATE stock_cost SET qty = ROUND(COALESCE((SELECT SUM(qty_in-qty_out) FROM stock_transactions s WHERE s.warehouse_id=stock_cost.warehouse_id AND s.item_id=stock_cost.item_id),0),3)');   // keep every screen on the ledger total
   for (const t of trig) db.exec(t.sql);
   audit(db, ctx, `${kind}.delete`, k.table, id, { number: doc.invoice_no ?? doc.order_no ?? doc.expense_no ?? doc.voucher_no ?? id, total: doc.total ?? doc.amount ?? null });
 }

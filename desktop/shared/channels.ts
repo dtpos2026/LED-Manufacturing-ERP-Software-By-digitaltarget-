@@ -23,6 +23,7 @@ export interface DashboardSummary {
 export interface ProductionAnalysis {
   from: string; to: string; produced: number; reversed: number; sold: number; returned: number; stockNow: number; defective: number;
   byProduct: { name: string; produced: number; sold: number; stock: number }[];
+  drift: { wh: string; name: string; shown: number; ledger: number }[];
   check: { orders: number; mismatched: number; details: { orderNo: string; expected: number; ledger: number }[] };
 }
 export interface StockRow { name: string; qty: number; min: number; unit: string }
