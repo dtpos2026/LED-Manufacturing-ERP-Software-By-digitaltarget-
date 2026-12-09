@@ -16,6 +16,15 @@ export function stockDrift(db: Db) {
     LEFT JOIN (SELECT warehouse_id, item_id, SUM(qty_in-qty_out) q FROM stock_transactions GROUP BY 1,2) l ON l.warehouse_id=k.warehouse_id AND l.item_id=k.item_id
     WHERE ABS(COALESCE(c.qty,0) - COALESCE(l.q,0)) > 0.0005 ORDER BY i.name`);
 }
+/** Reversal rows in the stock ledger whose document no longer exists (left behind by an older delete): they remove stock that was never taken. */
+export function orphanReversals(db: Db) {
+  return all<{ id: number; no: string; name: string; qty_in: number; qty_out: number }>(db, `
+    SELECT t.id, substr(t.note, 13) no, i.name, t.qty_in, t.qty_out FROM stock_transactions t JOIN items i ON i.id=t.item_id
+    WHERE t.ref_type='REVERSAL' AND t.note LIKE 'Reversal of %'
+      AND NOT EXISTS (SELECT 1 FROM purchase_invoices p WHERE p.invoice_no=substr(t.note,13))
+      AND NOT EXISTS (SELECT 1 FROM sales_invoices p WHERE p.invoice_no=substr(t.note,13))
+      AND NOT EXISTS (SELECT 1 FROM production_orders p WHERE p.order_no=substr(t.note,13)) ORDER BY t.id`);
+}
 /** Moving-average cost of every item rebuilt by replaying the stock ledger in the order it was written. */
 export function replayCosts(db: Db) {
   const m = new Map<string, { wh: number; item: number; name: string; code: string; qty: number; avg: number }>();
@@ -33,6 +42,12 @@ const costDrift = (db: Db) => {
   const have = new Map(all<any>(db, 'SELECT warehouse_id wh, item_id item, qty, avg_cost FROM stock_cost').map((r) => [r.wh + ':' + r.item, r]));
   return replayCosts(db).map((r) => { const c = have.get(r.wh + ':' + r.item); const shown = Math.round((c?.qty ?? 0) * (c?.avg_cost ?? 0)), true_ = Math.round(r.qty * r.avg); return { ...r, shown, true_, c }; }).filter((r) => r.qty > 0.0005 && Math.abs(r.shown - r.true_) > 100);
 };
+/** After rows were removed from the ledger the average cost must follow the remaining history. */
+export function rebuildCosts(db: Db): number {
+  const cd = costDrift(db);
+  for (const r of cd) run(db, 'UPDATE stock_cost SET avg_cost=? WHERE warehouse_id=? AND item_id=?', r.avg, r.wh, r.item);
+  return cd.length;
+}
 const payStatus = (paid: number, total: number) => (paid <= 0 ? 'UNPAID' : paid >= total ? 'PAID' : 'PARTIAL');
 
 /** Runs every cross-check between documents, the stock ledger and the books. Read-only. */
@@ -45,6 +60,8 @@ export function runAudit(db: Db): { at: string; checks: Check[]; failed: number 
   // 2. stock figures vs ledger
   const drift = stockDrift(db);
   checks.push(mk('stock-drift', 'Stock on every screen equals the stock ledger', drift.map((d) => `${d.name} (${d.wh}): screens show ${d.shown}, ledger says ${d.ledger}`), 'All stock figures equal the ledger.', (c) => `${c} item(s) show a different stock than the ledger.`, true));
+  const leftovers = orphanReversals(db);
+  checks.push(mk('orphan-reversals', 'No stock movement belongs to a deleted document', leftovers.map((r) => `${r.no}: ${r.name} ${r.qty_out ? '-' + r.qty_out : '+' + r.qty_in} still in the stock ledger`), 'No leftovers from deleted documents.', (c) => `${c} stock movement(s) are left over from a deleted document.`, true));
   // 3. negative stock
   const neg = all<any>(db, 'SELECT i.name, w.code, ROUND(SUM(t.qty_in-t.qty_out),3) q FROM stock_transactions t JOIN items i ON i.id=t.item_id JOIN warehouses w ON w.id=t.warehouse_id GROUP BY t.warehouse_id, t.item_id HAVING q < -0.0005');
   checks.push(mk('negative', 'No stock is below zero', neg.map((r) => `${r.name} (${r.code}): ${r.q}`), 'No negative stock.', (c) => `${c} item(s) have negative stock.`));
@@ -110,7 +127,14 @@ export function runAudit(db: Db): { at: string; checks: Check[]; failed: number 
 }
 
 /** Safe automatic repairs: stock figures follow the ledger; invoice status follows its amounts. Returns what was changed. */
-export function repairAll(db: Db, ctx: Ctx): { stock: number; status: number; cost: number } {
+export function repairAll(db: Db, ctx: Ctx): { stock: number; status: number; cost: number; orphans: number } {
+  const orphans = orphanReversals(db);
+  if (orphans.length) {
+    const trig = all<{ name: string; sql: string }>(db, "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('stock_transactions')");
+    for (const t of trig) db.exec(`DROP TRIGGER ${t.name}`);
+    db.exec(`DELETE FROM stock_transactions WHERE id IN (${orphans.map((o) => o.id).join(',')})`);
+    for (const t of trig) db.exec(t.sql);
+  }
   const stock = stockDrift(db).length;
   db.exec(`INSERT OR IGNORE INTO stock_cost(warehouse_id,item_id,qty,avg_cost)
       SELECT warehouse_id, item_id, 0, COALESCE((SELECT unit_cost FROM stock_transactions t WHERE t.warehouse_id=s.warehouse_id AND t.item_id=s.item_id AND qty_in>0 ORDER BY id DESC LIMIT 1),0) FROM stock_transactions s GROUP BY warehouse_id, item_id;
@@ -122,8 +146,8 @@ export function repairAll(db: Db, ctx: Ctx): { stock: number; status: number; co
     for (const r of all<any>(db, `SELECT id, total, paid_amount, payment_status FROM ${t} WHERE status='POSTED'`)) {
       const st = payStatus(r.paid_amount, r.total); if (st !== r.payment_status) { run(db, `UPDATE ${t} SET payment_status=? WHERE id=?`, st, r.id); status++; }
     }
-  audit(db, ctx, 'data.repair', undefined, undefined, { stock, status, cost: cost.length });
-  return { stock, status, cost: cost.length };
+  audit(db, ctx, 'data.repair', undefined, undefined, { stock, status, cost: cost.length, orphans: orphans.length });
+  return { stock, status, cost: cost.length, orphans: orphans.length };
 }
 
 /**

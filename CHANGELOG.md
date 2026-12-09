@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 - Leftover stock from deleted documents
+- Found with a real customer backup: a purchase that was reversed and then deleted (older versions) left its stock-out rows behind, so a later purchase showed no stock and the books were PKR 2.8 lakh away from the stock value.
+- Data accuracy has a new check, "No stock movement belongs to a deleted document". "Fix automatically" removes those leftover rows, re-syncs stock and rebuilds average costs. On that backup it took every check to green.
+- Deleting a reversed sale, purchase or production run now removes its reversal stock rows too, and average cost is rebuilt after any delete, so this cannot happen again.
+- Sale and production reversals now carry their document number in the stock ledger, like purchases.
+
 ## 1.5.0 - Data accuracy: cost repair and adjusting entry
 - New check "Stock value is consistent with the ledger": rebuilds every item's moving-average cost by replaying the stock ledger. A wrong average cost (left behind by old stock-figure drift) is shown per item and corrected by "Fix automatically". Before, only quantities were corrected.
 - "Inventory value in the books equals the stock value" now also shows the ledger rebuild for reference. If the stock side is right and the books carry an old wrong entry, "Post adjusting entry" brings the books to the stock value with ONE visible, reversible entry (other side: Cost variance). Differences that are only rounding are never posted.

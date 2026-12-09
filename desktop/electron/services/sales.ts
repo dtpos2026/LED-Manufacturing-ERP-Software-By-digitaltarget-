@@ -59,7 +59,7 @@ export function reverseSale(db: Db, ctx: Ctx, id: number, reason: string, date =
   if (one(db, "SELECT 1 FROM receipts WHERE sales_invoice_id=? AND status='POSTED'", id)) throw new AppError('HAS_RECEIPTS', 'Reverse the receipts linked to this invoice first');
   if (one(db, "SELECT 1 FROM sales_returns WHERE original_invoice_id=? AND approval_status<>'REJECTED'", id)) throw new AppError('HAS_RETURNS', 'This invoice has returns; it cannot be reversed');
   const wh = warehouseId(db, 'TRADE');
-  for (const l of all<any>(db, 'SELECT * FROM sales_items WHERE invoice_id=?', id)) stockIn(db, { date, wh, item: l.product_item_id, qty: l.qty, unitCost: l.unit_cost, refType: 'REVERSAL', refId: id, batch: l.batch_no });
+  for (const l of all<any>(db, 'SELECT * FROM sales_items WHERE invoice_id=?', id)) stockIn(db, { date, wh, item: l.product_item_id, qty: l.qty, unitCost: l.unit_cost, refType: 'REVERSAL', refId: id, batch: l.batch_no, note: `Reversal of ${s.invoice_no}` });
   reverseJournal(db, ctx, s.journal_entry_id, date, reason);
   run(db, "UPDATE sales_invoices SET status='REVERSED' WHERE id=?", id);
   audit(db, ctx, 'sale.reverse', 'sales_invoices', id, { reason });

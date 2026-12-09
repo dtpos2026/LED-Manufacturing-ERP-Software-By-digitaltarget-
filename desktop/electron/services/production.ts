@@ -65,8 +65,8 @@ export function reverseProduction(db: Db, ctx: Ctx, id: number, reason: string, 
   if (!o || o.status === 'REVERSED') throw new AppError('ALREADY_REVERSED', 'Order is missing or already reversed');
   const asm = warehouseId(db, 'ASSEMBLY'), trade = warehouseId(db, 'TRADE');
   if (stockQty(db, trade, o.product_item_id) + 0.0005 < o.qty_produced) throw new AppError('ALREADY_SOLD', 'Some of this batch has already left the Trade warehouse, so the run cannot be reversed.');
-  stockOut(db, { date, wh: trade, item: o.product_item_id, qty: o.qty_produced, refType: 'REVERSAL', refId: id, batch: o.batch_no });
-  for (const c of all<any>(db, 'SELECT * FROM production_consumption WHERE order_id=? AND actual_qty>0', id)) stockIn(db, { date, wh: asm, item: c.item_id, qty: c.actual_qty, unitCost: c.unit_cost, refType: 'REVERSAL', refId: id, batch: o.batch_no });
+  stockOut(db, { date, wh: trade, item: o.product_item_id, qty: o.qty_produced, refType: 'REVERSAL', refId: id, batch: o.batch_no, note: `Reversal of ${o.order_no}` });
+  for (const c of all<any>(db, 'SELECT * FROM production_consumption WHERE order_id=? AND actual_qty>0', id)) stockIn(db, { date, wh: asm, item: c.item_id, qty: c.actual_qty, unitCost: c.unit_cost, refType: 'REVERSAL', refId: id, batch: o.batch_no, note: `Reversal of ${o.order_no}` });
   reverseJournal(db, ctx, o.journal_entry_id, date, reason);
   run(db, "UPDATE production_orders SET status='REVERSED' WHERE id=?", id);
   audit(db, ctx, 'production.reverse', 'production_orders', id, { reason });

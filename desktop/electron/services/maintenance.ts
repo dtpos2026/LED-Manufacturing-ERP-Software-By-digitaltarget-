@@ -1,6 +1,7 @@
 import type { Db } from '../db/database';
 import { AppError, Ctx, all, one, run, audit, today } from './core';
 import { profitAndLoss } from './accounting';
+import { rebuildCosts } from './integrity';
 
 /* ---------------------------------------------------------------- closings ---- */
 export interface Snapshot { salesCount: number; sales: number; cogs: number; purchases: number; production: number; expenses: number; received: number; paid: number; grossProfit: number; netProfit: number; cash: number; bank: number; receivables: number; payables: number; stockValue: number }
@@ -107,7 +108,10 @@ export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
   for (const r of all<{ id: number }>(db, `SELECT id FROM journal_entries WHERE reversal_of IN (${[...je].join(',') || 0})`)) je.add(r.id);
   const st = new Set<number>(all<{ id: number }>(db, 'SELECT id FROM stock_transactions WHERE id>?', maxSt).map((r) => r.id));
   if (k.stock.length) for (const r of all<{ id: number }>(db, `SELECT id FROM stock_transactions WHERE ref_id=? AND ref_type IN (${k.stock.map((s) => `'${s}'`).join(',')})`, id)) st.add(r.id);
-  if (k.jeType && doc.invoice_no) for (const r of all<{ id: number }>(db, "SELECT id FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=? AND note=?", id, `Reversal of ${doc.invoice_no}`)) st.add(r.id);   // stock taken out when the purchase was edited
+  // Stock rows written when this document was reversed (earlier, or while editing) belong to it too, otherwise they stay behind as stock that never existed.
+  const docNo = doc.invoice_no ?? doc.order_no;
+  if (docNo) for (const r of all<{ id: number }>(db, "SELECT id FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=? AND note=?", id, `Reversal of ${docNo}`)) st.add(r.id);
+  if (kind === 'production' && doc.batch_no) for (const r of all<{ id: number }>(db, "SELECT id FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=? AND batch_no=?", id, doc.batch_no)) st.add(r.id);   // older runs have no note
   for (const r of all<{ id: number }>(db, `SELECT id FROM stock_transactions WHERE reversal_of IN (${[...st].join(',') || 0})`)) st.add(r.id);
   db.exec('PRAGMA defer_foreign_keys = ON');
   const trig = all<{ name: string; sql: string }>(db, "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('stock_transactions','journal_entries','journal_entry_lines')");
@@ -120,6 +124,7 @@ export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
   for (const [t, col] of k.children) db.exec(`DELETE FROM ${t} WHERE ${col}=${Number(id)}`);
   db.exec(`DELETE FROM ${k.table} WHERE id=${Number(id)}`);
   db.exec('UPDATE stock_cost SET qty = ROUND(COALESCE((SELECT SUM(qty_in-qty_out) FROM stock_transactions s WHERE s.warehouse_id=stock_cost.warehouse_id AND s.item_id=stock_cost.item_id),0),3)');   // keep every screen on the ledger total
+  rebuildCosts(db);   // and the average cost on the remaining history
   for (const t of trig) db.exec(t.sql);
   audit(db, ctx, `${kind}.delete`, k.table, id, { number: doc.invoice_no ?? doc.order_no ?? doc.expense_no ?? doc.voucher_no ?? id, total: doc.total ?? doc.amount ?? null });
 }

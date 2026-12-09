@@ -6,6 +6,8 @@ import { loadDemo } from '../electron/services/demo';
 import { runAudit, repairAll, adjustInventoryToStock } from '../electron/services/integrity';
 import * as B from '../electron/services/purchases';
 import * as MT from '../electron/services/maintenance';
+import * as S from '../electron/services/sales';
+import * as M from '../electron/services/production';
 
 const demo = () => { const db = openDb(':memory:'); migrate(db, path.join(__dirname, '../electron/db/migrations')); tx(db, () => loadDemo(db, SYSTEM)); return db; };
 const bad = (db: any) => runAudit(db).checks.filter((c) => !c.ok).map((c) => `${c.title}: ${c.rows.join(' | ')}`);
@@ -46,5 +48,29 @@ describe('whole-software audit', () => {
     expect(runAudit(db).checks.find((c) => c.id === 'inventory-value')!.ok).toBe(false);
     expect(adjustInventoryToStock(db, SYSTEM, 'test').posted).toBe(1);
     expect(bad(db)).toEqual([]);
+  });
+  it('deleting an already reversed purchase / sale / production run leaves no stock behind', () => {
+    const db = demo(); const stockSum = () => one<{ v: number }>(db, 'SELECT ROUND(SUM(qty_in-qty_out),3) v FROM stock_transactions')!.v;
+    const sup = one<{ id: number }>(db, 'SELECT id FROM suppliers LIMIT 1')!.id, item = one<{ id: number }>(db, "SELECT id FROM items WHERE item_type='RAW' LIMIT 1")!.id;
+    const before = stockSum();
+    const pid = tx(db, () => B.createPurchase(db, SYSTEM, { supplierId: sup, lines: [{ itemId: item, qty: 7, rate: 100 }] }));
+    tx(db, () => B.reversePurchase(db, SYSTEM, pid, 'oops')); tx(db, () => MT.deleteDoc(db, SYSTEM, 'purchase', pid));
+    expect(stockSum()).toBe(before); expect(bad(db)).toEqual([]);
+    const sid = one<{ id: number }>(db, "SELECT id FROM sales_invoices WHERE status='POSTED' ORDER BY id DESC LIMIT 1")!.id;
+    tx(db, () => S.reverseSale(db, SYSTEM, sid, 'oops')); tx(db, () => MT.deleteDoc(db, SYSTEM, 'sale', sid));
+    const oid = one<{ id: number }>(db, "SELECT id FROM production_orders WHERE status='COMPLETED' ORDER BY id DESC LIMIT 1")!.id;
+    tx(db, () => M.reverseProduction(db, SYSTEM, oid, 'oops')); tx(db, () => MT.deleteDoc(db, SYSTEM, 'production', oid));
+    expect(bad(db)).toEqual([]);
+  });
+  it("the customer's case: a leftover reversal row of a deleted purchase is found and removed", () => {
+    const db = demo(); const sup = one<{ id: number }>(db, 'SELECT id FROM suppliers LIMIT 1')!.id, item = one<{ id: number }>(db, "SELECT id FROM items WHERE item_type='RAW' LIMIT 1")!.id;
+    const pid = tx(db, () => B.createPurchase(db, SYSTEM, { supplierId: sup, lines: [{ itemId: item, qty: 7, rate: 100 }] }));
+    tx(db, () => B.reversePurchase(db, SYSTEM, pid, 'oops'));
+    // old software deleted the invoice but forgot its reversal rows:
+    db.exec('PRAGMA foreign_keys=OFF'); const trig = all<any>(db, "SELECT name, sql FROM sqlite_master WHERE type='trigger'"); for (const t of trig) db.exec(`DROP TRIGGER ${t.name}`);
+    db.exec(`DELETE FROM stock_transactions WHERE ref_type='PURCHASE' AND ref_id=${pid}; UPDATE journal_entries SET reversal_of=NULL; DELETE FROM journal_entry_lines WHERE entry_id IN (SELECT id FROM journal_entries WHERE ref_type='PURCHASE' AND ref_id=${pid}); DELETE FROM journal_entries WHERE ref_type='PURCHASE' AND ref_id=${pid}; DELETE FROM purchase_items WHERE invoice_id=${pid}; DELETE FROM purchase_invoices WHERE id=${pid}`);
+    for (const t of trig) db.exec(t.sql);
+    const found = runAudit(db).checks.find((c) => c.id === 'orphan-reversals')!; expect(found.ok).toBe(false);
+    expect(repairAll(db, SYSTEM).orphans).toBe(1); expect(bad(db)).toEqual([]);
   });
 });
