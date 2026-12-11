@@ -8,7 +8,7 @@ import { longDate } from '@/lib/format';
 import { call } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
-import { useShowWarranty } from '@/lib/prefs';
+import { useShowWarranty, useShowBatchFields } from '@/lib/prefs';
 
 interface Inv { id: number; invoice_no: string; customer_name: string; invoice_date: string; total: number; paid_amount: number; payment_status: string; status: string }
 interface Bank { id: number; name: string }
@@ -33,7 +33,7 @@ export default function Sales() {
 }
 
 function SaleForm({ edit, onClose, onSaved }: { edit?: any; onClose: () => void; onSaved: (id: number) => void }) {
-  const showW = useShowWarranty();
+  const showW = useShowBatchFields();
   const custs = useQuery<{ id: number; name: string; balance: number }[]>('customers:list'), prods = useQuery<Prod[]>('items:list', { type: 'FINISHED' }), banks = useQuery<Bank[]>('banks:list'); const { act, busy } = useAct();
   const p2 = (n: number) => (n ? String(n / 100) : '');
   const [f, setF] = useState(edit ? { customerId: edit.customer_id, date: edit.invoice_date, discount: p2(edit.discount), paid: p2(edit.paid_amount - (edit.later_paid ?? 0)), method: edit.payment_method === 'BANK' ? 'BANK' : 'CASH', bankId: edit.bank_account_id ?? 0, notes: edit.notes ?? '' } : { customerId: 0, date: iso(), discount: '', paid: '', method: 'CASH', bankId: 0, notes: '' });

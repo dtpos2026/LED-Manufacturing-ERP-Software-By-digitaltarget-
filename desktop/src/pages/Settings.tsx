@@ -1,10 +1,11 @@
+import { useUiMode, ADVANCED_SETTINGS_TABS } from '@/lib/prefs';
 import { ClosingTab, ResetTab, GuideTab } from './DataTab';
 import { useState } from 'react';
 import { ThemeConfigSchema, type ThemeConfig } from '@dt/contracts';
 import { useTheme } from '@/lib/theme';
 import { PageTitle, Panel } from '@/components/ui';
 import { Settings2 } from 'lucide-react';
-import { Tabs } from '@/components/kit';
+import { Tabs, useAct } from '@/components/kit';
 import { useAuth } from '@/lib/auth';
 import { CompanyTab, TermsTab, UsersTab, BackupTab, AuditTab, AboutTab, HealthTab } from './SettingsTabs';
 import { Palette } from 'lucide-react';
@@ -44,12 +45,24 @@ function Appearance() {
     </div></Panel></>);
 }
 
+function ModeTab() {
+  const { mode } = useUiMode(); const { can } = useAuth(); const { act, busy } = useAct();
+  const set = async (m: 'simple' | 'featured') => { if (m === mode) return; const r = await act('settings:saveMode', { mode: m }, m === 'simple' ? 'Complimentary Mode is on' : 'Featured Mode is on'); if (r !== undefined) window.dispatchEvent(new Event('dt-prefs-changed')); };
+  const card = (m: 'simple' | 'featured', title: string, tag: string, lines: string[]) => <button disabled={busy || !can('settings.manage')} onClick={() => void set(m)} className={`card p-5 text-left flex-1 min-w-[280px] border-2 transition ${mode === m ? 'border-violet-600 bg-violet-50' : 'border-transparent hover:border-violet-300'}`}>
+    <div className="flex items-center justify-between mb-1"><div className="font-bold text-lg">{title}</div>{mode === m ? <span className="text-xs font-bold text-white bg-violet-600 rounded-full px-3 py-1">ACTIVE</span> : <span className="text-xs text-muted">{tag}</span>}</div>
+    <ul className="text-sm list-disc pl-5 space-y-1 mt-2">{lines.map((l) => <li key={l}>{l}</li>)}</ul></button>;
+  return <div className="max-w-4xl space-y-4"><p className="text-sm text-muted">Choose how much of the software you want to see. You can switch at any time — nothing is deleted or changed, and all your data and documents stay exactly as they are. Only the menus and extra options shown on screen change.</p>
+    <div className="flex flex-wrap gap-4">
+      {card('simple', 'Complimentary Mode', 'Default · simple', ['Only the everyday screens: Dashboard, Purchases, Raw Materials, Products, Production, Sales, POS, Customers, Suppliers, Expenses, Accounts (cash, bank, vouchers), Reports, Support.', 'Short forms without batch, wastage and cost-breakdown fields.', 'Settings: Appearance, Company, Printing, Terms, Users, Backup, Guide, About.', 'Best for daily work.'])}
+      {card('featured', 'Featured Mode', 'Advanced · full control', ['Everything in Complimentary Mode, plus Warehouses, Sales Returns, Warranty & Replacements and WhatsApp.', 'Full accounting: General ledger, Day book, Trial balance, Journal entries, balance sheet and more reports.', 'Batch / expiry on invoices, material wastage and cost fields in Production, Closing, Data accuracy, Audit log and Data & Reset.', 'For users who need more control.'])}</div>
+    {!can('settings.manage') && <p className="text-sm text-amber-700">Only a user who can manage settings can change the mode.</p>}</div>;
+}
 export default function Settings() {
-  const { can } = useAuth(); const [tab, setTab] = useState('appearance');
-  const tabs: [string, string, boolean][] = [['appearance', 'Appearance', can('settings.manage')], ['company', 'Company', can('settings.manage')], ['printing', 'Printing', true], ['terms', 'Terms & Conditions', can('settings.manage')], ['users', 'Users & Roles', can('users.manage')], ['backup', 'Backup & Restore', can('backup.manage')], ['closing', 'Closing', can('reports.view')], ['data', 'Data & Reset', can('users.manage')], ['health', 'Data accuracy', can('reports.view')], ['audit', 'Audit log', can('audit.view')], ['guide', 'User Guide & Support', true], ['about', 'About', true]];
-  const vis = tabs.filter((t) => t[2]); const cur = vis.some((t) => t[0] === tab) ? tab : 'about';
-  return (<><PageTitle title="Settings" sub="Company details, appearance, users, backups and the audit trail." />
+  const { can } = useAuth(); const { simple } = useUiMode(); const [tab, setTab] = useState('mode');
+  const tabs: [string, string, boolean][] = [['mode', 'Software mode', true], ['appearance', 'Appearance', can('settings.manage')], ['company', 'Company', can('settings.manage')], ['printing', 'Printing', true], ['terms', 'Terms & Conditions', can('settings.manage')], ['users', 'Users & Roles', can('users.manage')], ['backup', 'Backup & Restore', can('backup.manage')], ['closing', 'Closing', can('reports.view')], ['data', 'Data & Reset', can('users.manage')], ['health', 'Data accuracy', can('reports.view')], ['audit', 'Audit log', can('audit.view')], ['guide', 'User Guide & Support', true], ['about', 'About', true]];
+  const vis = tabs.filter((t) => t[2] && !(simple && ADVANCED_SETTINGS_TABS.includes(t[0]))); const cur = vis.some((t) => t[0] === tab) ? tab : 'about';
+  return (<><PageTitle title="Settings" sub={simple ? 'Company details, appearance, users and backups.' : 'Company details, appearance, users, backups and the audit trail.'} />
     <Tabs value={cur} onChange={setTab} tabs={vis.map(([k, l]) => [k, l])} />
-    {cur === 'appearance' && <Appearance />}{cur === 'company' && <CompanyTab />}{cur === 'printing' && <PrintTab />}{cur === 'terms' && <TermsTab />}{cur === 'users' && <UsersTab />}{cur === 'backup' && <BackupTab />}{cur === 'health' && <HealthTab />}{cur === 'audit' && <AuditTab />}{cur === 'closing' && <ClosingTab />}{cur === 'data' && <ResetTab />}{cur === 'guide' && <GuideTab />}{cur === 'about' && <AboutTab />}</>);
+    {cur === 'mode' && <ModeTab />}{cur === 'appearance' && <Appearance />}{cur === 'company' && <CompanyTab />}{cur === 'printing' && <PrintTab />}{cur === 'terms' && <TermsTab />}{cur === 'users' && <UsersTab />}{cur === 'backup' && <BackupTab />}{cur === 'health' && <HealthTab />}{cur === 'audit' && <AuditTab />}{cur === 'closing' && <ClosingTab />}{cur === 'data' && <ResetTab />}{cur === 'guide' && <GuideTab />}{cur === 'about' && <AboutTab />}</>);
 }
 export { Settings2 };

@@ -1,3 +1,4 @@
+import { useUiMode } from '@/lib/prefs';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChevronDown } from 'lucide-react';
@@ -100,6 +101,7 @@ export const Frame = ({ children, className = '' }: { children: ReactNode; class
 
 /** Production reconciliation: made vs sold vs on the shelf for the chosen period, plus a check that the stock ledger agrees with the production records. */
 export function ProductionStrip({ s, reload }: { s: DashboardSummary; reload: () => void }) {
+  const { simple } = useUiMode(); if (simple) return null;   // the accuracy / drift strip is a Featured-mode view
   const [fixing, setFixing] = useState(false);
   const a = s.analysis, ok = a.check.mismatched === 0;
   const pct = a.check.orders ? Math.round(((a.check.orders - a.check.mismatched) / a.check.orders) * 100) : 100;

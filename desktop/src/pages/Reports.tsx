@@ -1,3 +1,4 @@
+import { useUiMode, ADVANCED_REPORTS } from '@/lib/prefs';
 import { useMemo, useState } from 'react';
 import { PageTitle } from '@/components/ui';
 import { Btn, Inp, Sel, Table, Toolbar, DateRange, Stat, useQuery, rs, qty, iso, monthStart, statusChip } from '@/components/kit';
@@ -23,15 +24,15 @@ const REPORTS: Def[] = [
 const cell = (v: unknown, t?: T) => v == null ? '' : t === 'money' ? rs(Number(v)) : t === 'qty' ? qty(Number(v)) : t === 'date' ? longDate(String(v)) : t === 'status' ? statusChip(String(v)) : String(v);
 
 export default function Reports() {
-  const [id, setId] = useState('sales'); const def = REPORTS.find((r) => r.id === id)!; const { theme } = useTheme();
+  const [id0, setId] = useState('sales'); const { simple: simple0 } = useUiMode(); const id = simple0 && ADVANCED_REPORTS.includes(id0) ? 'sales' : id0; const def = REPORTS.find((r) => r.id === id)!; const { theme } = useTheme();
   const [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso()), [asOf, setAsOf] = useState(iso()); const [f, setF] = useState<Record<string, number>>({});
   const prods = useQuery<{ id: number; name: string }[]>('items:list', { type: 'FINISHED' }), mats = useQuery<{ id: number; name: string }[]>('items:list', { type: 'MATERIAL' }), custs = useQuery<{ id: number; name: string }[]>('customers:list'), sups = useQuery<{ id: number; name: string }[]>('suppliers:list');
   const payload = useMemo(() => ({ from, to, asOf, productId: f.product || undefined, customerId: f.customer || undefined, supplierId: f.supplier || undefined, itemId: f.item || undefined }), [from, to, asOf, f]);
   const q = useQuery<any>(def.ch, payload); const rows: any[] = Array.isArray(q.data) ? q.data : [];
   const opts = { product: prods.data, customer: custs.data, supplier: sups.data, item: mats.data } as Record<string, { id: number; name: string }[] | undefined>;
-  const groups = [...new Set(REPORTS.map((r) => r.group))];
+  const { simple } = useUiMode(); const shown = simple ? REPORTS.filter((r) => !ADVANCED_REPORTS.includes(r.id)) : REPORTS; const groups = [...new Set(shown.map((r) => r.group))];
   return (<><PageTitle title="Reports" sub="Choose a report, filter by date or product, then print or save as PDF." />
-    <div className="grid grid-cols-[230px_1fr] gap-5"><div className="card p-2 self-start no-print">{groups.map((g) => <div key={g} className="mb-2"><div className="px-3 py-1 text-[11px] font-bold uppercase text-muted">{g}</div>{REPORTS.filter((r) => r.group === g).map((r) => <button key={r.id} onClick={() => { setId(r.id); setF({}); }} className={`w-full text-left px-3 py-1.5 rounded-lg text-sm ${id === r.id ? 'bg-primary text-white font-semibold' : 'hover:bg-black/5'}`}>{r.label}</button>)}</div>)}</div>
+    <div className="grid grid-cols-[230px_1fr] gap-5"><div className="card p-2 self-start no-print">{groups.map((g) => <div key={g} className="mb-2"><div className="px-3 py-1 text-[11px] font-bold uppercase text-muted">{g}</div>{shown.filter((r) => r.group === g).map((r) => <button key={r.id} onClick={() => { setId(r.id); setF({}); }} className={`w-full text-left px-3 py-1.5 rounded-lg text-sm ${id === r.id ? 'bg-primary text-white font-semibold' : 'hover:bg-black/5'}`}>{r.label}</button>)}</div>)}</div>
       <div><Toolbar>{def.range === 'period' && <DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} />}{def.range === 'asof' && <><span className="text-sm text-muted">As of</span><Inp type="date" style={{ width: 160 }} value={asOf} onChange={(e) => setAsOf(e.target.value)} /></>}
         {def.filters?.map((k) => <Sel key={k} style={{ width: 200 }} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: Number(e.target.value) })}><option value="">All {k === 'item' ? 'materials' : k + 's'}</option>{opts[k]?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Sel>)}<div className="flex-1" /><PrintBar name={def.label.replace(/\s+/g, '-')} sub={def.range === 'period' ? `${longDate(from)} to ${longDate(to)}` : def.range === 'asof' ? `As of ${longDate(asOf)}` : longDate(iso())} /></Toolbar>
         <div className="print-area"><div className="hidden print:block mb-3"><div className="text-xl font-black" style={{ color: theme.primary }}>{theme.appName}</div><div className="font-bold">{def.label}</div><div className="text-xs">{def.range === 'period' ? `${longDate(from)} to ${longDate(to)}` : def.range === 'asof' ? `As of ${longDate(asOf)}` : longDate(iso())}</div></div>

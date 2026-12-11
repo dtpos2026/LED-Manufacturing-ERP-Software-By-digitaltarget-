@@ -1,3 +1,4 @@
+import { useUiMode } from '@/lib/prefs';
 import { useState } from 'react';
 import { Plus, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
@@ -25,6 +26,7 @@ export default function Production() {
 }
 
 function RunForm({ edit, onClose, onSaved }: { edit?: any; onClose: () => void; onSaved: () => void }) {
+  const { simple } = useUiMode();
   const prods = useQuery<{ id: number; name: string }[]>('items:list', { type: 'FINISHED' }); const { act, busy } = useAct();
   const cost = (t: string) => { const v = (edit?.costs ?? []).filter((c: any) => c.cost_type === t).reduce((s: number, c: any) => s + c.amount, 0); return v ? String(v / 100) : ''; };
   const [f, setF] = useState(edit ? { productId: edit.product_item_id, qty: String(edit.qty_produced), date: edit.production_date, labour: cost('LABOUR'), overhead: cost('OVERHEAD'), freight: cost('FREIGHT'), other: cost('OTHER'), notes: '' } : { productId: 0, qty: '', date: iso(), labour: '', overhead: '', freight: '', other: '', notes: '' });
@@ -48,12 +50,12 @@ function RunForm({ edit, onClose, onSaved }: { edit?: any; onClose: () => void; 
     {p && <>
       <div className="text-sm font-semibold mb-2">Materials (BOM v{p.version}) – edit “actually used” if more or less was consumed; extra counts as wastage</div>
       <Table dense rows={p.lines} cols={[{ h: 'Material', r: (l) => <b>{l.name}</b> }, { h: 'Required', right: true, r: (l) => qty(l.required) + ' ' + l.unit }, { h: 'In stock', right: true, r: (l) => <span className={l.shortage && !own(l.itemId) ? 'text-red-600 font-bold' : ''}>{qty(l.onHand + own(l.itemId))}</span> },
-        { h: 'Actually used', w: 130, r: (l) => <Inp type="number" min={0} step="any" placeholder={String(l.required)} value={actual[l.itemId] ?? ''} onChange={(e) => setActual({ ...actual, [l.itemId]: e.target.value })} /> },
-        { h: 'Wastage', right: true, r: (l) => { const w = (actual[l.itemId] !== undefined && actual[l.itemId] !== '' ? Number(actual[l.itemId]) : l.required) - l.required; return w > 0 ? <span className="text-amber-600">{qty(w)}</span> : ''; } },
+        ...(simple ? [] : [{ h: 'Actually used', w: 130, r: (l: Prev['lines'][0]) => <Inp type="number" min={0} step="any" placeholder={String(l.required)} value={actual[l.itemId] ?? ''} onChange={(e) => setActual({ ...actual, [l.itemId]: e.target.value })} /> }]),
+        ...(simple ? [] : [{ h: 'Wastage', right: true, r: (l: Prev['lines'][0]) => { const w = (actual[l.itemId] !== undefined && actual[l.itemId] !== '' ? Number(actual[l.itemId]) : l.required) - l.required; return w > 0 ? <span className="text-amber-600">{qty(w)}</span> : ''; } }]),
         { h: 'Est. cost', right: true, r: (l) => rs(l.estimated) }, { h: '', r: (l) => (l.shortage && l.required > l.onHand + own(l.itemId) ? <span className="text-red-600 flex items-center gap-1 text-xs"><AlertTriangle size={14} />short {qty(l.shortage)}</span> : <CheckCircle2 size={16} className="text-emerald-600" />) }]} />
-      <div className="grid grid-cols-4 gap-4 mt-4"><Field label="Labour (PKR)" hint="Defaults from the BOM"><Inp type="number" min={0} step="0.01" placeholder={rs(p.labour)} value={f.labour} onChange={(e) => setF({ ...f, labour: e.target.value })} /></Field>
+      {!simple && <div className="grid grid-cols-4 gap-4 mt-4"><Field label="Labour (PKR)" hint="Defaults from the BOM"><Inp type="number" min={0} step="0.01" placeholder={rs(p.labour)} value={f.labour} onChange={(e) => setF({ ...f, labour: e.target.value })} /></Field>
         <Field label="Overhead (PKR)"><Inp type="number" min={0} step="0.01" placeholder={rs(p.overhead)} value={f.overhead} onChange={(e) => setF({ ...f, overhead: e.target.value })} /></Field>
-        <Field label="Freight (PKR)"><Inp type="number" min={0} step="0.01" value={f.freight} onChange={(e) => setF({ ...f, freight: e.target.value })} /></Field><Field label="Other (PKR)"><Inp type="number" min={0} step="0.01" value={f.other} onChange={(e) => setF({ ...f, other: e.target.value })} /></Field></div>
+        <Field label="Freight (PKR)"><Inp type="number" min={0} step="0.01" value={f.freight} onChange={(e) => setF({ ...f, freight: e.target.value })} /></Field><Field label="Other (PKR)"><Inp type="number" min={0} step="0.01" value={f.other} onChange={(e) => setF({ ...f, other: e.target.value })} /></Field></div>}
       <Field label="Notes" className="mt-3"><Inp value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
       {shortage && <div className="mt-3 text-sm text-red-600 flex items-center gap-2"><AlertTriangle size={16} />Not enough material in the Assembly Unit. Purchase more or reduce the quantity.</div>}</>}
   </Modal>;

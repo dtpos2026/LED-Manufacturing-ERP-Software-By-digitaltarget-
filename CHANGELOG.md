@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0 - Complimentary Mode and Featured Mode
+- New Settings → **Software mode**: **Complimentary Mode** (default, simple) shows only the everyday screens and short forms; **Featured Mode** keeps everything (Warehouses, Returns, Warranty, WhatsApp, full accounting, all reports, batch/expiry, wastage and cost fields, Closing, Data accuracy, Audit log, Data & Reset). Switch at any time; only what the screens show changes — no data, calculation, printed invoice or feature is touched.
+- Only users who can manage settings can change the mode. Guide updated (PDF and in-app).
+
 ## 1.6.0 - Everything editable, smart backup, guide inside the software
 - **Purchases:** editing a paid / part-paid invoice no longer fails with a stock error. Only the *difference* is posted: a price, freight, supplier or date correction re-values the stock still on hand (even when part of the material is already used in production); lowering the quantity below what was used gives a clear message and changes nothing.
 - **Edit added** to: Sales invoices (customer, date, products, qty, rate, discount, received), Expenses, Production runs (while the bulbs are unsold) and manual Journal entries. The document number is kept; the old entry stays as history.

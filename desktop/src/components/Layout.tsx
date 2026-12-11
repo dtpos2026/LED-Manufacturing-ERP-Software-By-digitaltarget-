@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { call } from '@/lib/api';
 import { Star } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
-import { useShowWarranty } from '@/lib/prefs';
+import { useShowWarranty, useUiMode, ADVANCED_ROUTES } from '@/lib/prefs';
 import ErrorBoundary from './ErrorBoundary';
 import { BrandMark, FlowerArt, GeoMark } from './art';
 import { NAV_SIMPLE, NAV_VIBRANT, NAV_VIBRANT_DARK, MODULES, PERM, type NavEntry } from './nav';
@@ -47,8 +47,8 @@ function Brand({ t, size = 60, wordmark = 'text-[34px]', stacked = false, short 
 }
 
 function SideNav({ groups: all, variant }: { groups: NavEntry[][]; variant: 'block' | 'pill' }) {
-  let i = 0; const { can } = useAuth(); const { allows } = useLicense(); const warranty = useShowWarranty();
-  const groups = all.map((g) => g.filter((n) => (warranty || !/^\/(warranty|replacement)/.test(n.to)) && can(PERM[n.to]) && allows(MODULES.find((m) => m.to === n.to)?.module))).filter((g) => g.length);
+  let i = 0; const { can } = useAuth(); const { allows } = useLicense(); const warranty = useShowWarranty(); const { simple } = useUiMode();
+  const groups = all.map((g) => g.filter((n) => !(simple && ADVANCED_ROUTES.includes(n.to)) && (warranty || !/^\/(warranty|replacement)/.test(n.to)) && can(PERM[n.to]) && allows(MODULES.find((m) => m.to === n.to)?.module))).filter((g) => g.length);
   return (
     <nav className="flex-1 overflow-y-auto py-2">
       {groups.map((g, gi) => (
@@ -64,10 +64,10 @@ function SideNav({ groups: all, variant }: { groups: NavEntry[][]; variant: 'blo
 }
 
 function SearchBox({ pill }: { pill?: boolean }) {
-  const nav = useNavigate(); const { can } = useAuth(); const { allows } = useLicense();
+  const nav = useNavigate(); const { can } = useAuth(); const { allows } = useLicense(); const { simple } = useUiMode();
   const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [hits, setHits] = useState<{ group: string; label: string; sub: string; to: string }[]>([]); const [cur, setCur] = useState(0);
   const ref = useRef<HTMLInputElement>(null); const box = useRef<HTMLDivElement>(null);
-  const pages = useMemo(() => { const s = q.trim().toLowerCase(); if (!s) return []; return MODULES.filter((m) => m.label.toLowerCase().includes(s) && can(PERM[m.to]) && allows(m.module)).slice(0, 5).map((m) => ({ group: 'Go to', label: m.label, sub: 'Open this section', to: m.to })); }, [q, can, allows]);
+  const pages = useMemo(() => { const s = q.trim().toLowerCase(); if (!s) return []; return MODULES.filter((m) => !(simple && ADVANCED_ROUTES.includes(m.to)) && m.label.toLowerCase().includes(s) && can(PERM[m.to]) && allows(m.module)).slice(0, 5).map((m) => ({ group: 'Go to', label: m.label, sub: 'Open this section', to: m.to })); }, [q, can, allows, simple]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ref.current?.focus(); setOpen(true); } };
     const c = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };

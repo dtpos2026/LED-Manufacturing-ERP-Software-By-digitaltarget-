@@ -36,7 +36,7 @@ figure img{width:100%;display:block;border:1px solid #c9b3e3;border-top:0}.legen
 .contact{margin-top:6mm;background:#3C096C;color:#fff;border-radius:3mm;padding:5mm;text-align:center;line-height:1.9;-webkit-print-color-adjust:exact;print-color-adjust:exact}.contact .ur{text-align:center}
 </style></head><body>
 <div class="cover"><div>${mark}<h1>User Guide</h1><div class="ur t">استعمال کی رہنمائی</div><p>LED Manufacturing ERP — Complete software, screen by screen</p><p class="ur">پورا سافٹ ویئر، ایک ایک اسکرین کے ساتھ</p></div>
-<div class="meta">Red numbered arrows on each screenshot match the numbered points below it.<br>ہر اسکرین شاٹ پر سرخ نمبر والے تیر نیچے دیے نمبروں سے ملتے ہیں۔<br><br>Developed by <b>Digital Target</b> — Software &amp; Technologies<br>Version 1.6.0 · Screenshots use sample (demo) data</div></div>
+<div class="meta">Red numbered arrows on each screenshot match the numbered points below it.<br>ہر اسکرین شاٹ پر سرخ نمبر والے تیر نیچے دیے نمبروں سے ملتے ہیں۔<br><br>Developed by <b>Digital Target</b> — Software &amp; Technologies<br>Version 1.7.0 · Screenshots use sample (demo) data</div></div>
 <div class="toc"><h2><span>Contents</span><span class="ur">فہرست</span></h2><ol>${toc}<li><a href="#rules"><span>${S.length + 1}. Good practice</span><span class="ur">اچھا طریقہ .${urN(S.length + 1)}</span></a></li></ol></div>
 ${secs}<section id="rules"><h2><span>${S.length + 1}. Good practice</span><span class="ur">${urN(S.length + 1)}. اچھا طریقہ</span></h2>${rules}
 <div class="contact"><b>Need help? / مدد چاہیے؟</b><br>WhatsApp / Call: ${phones}<br><span dir="ltr">${CONTACT.emails.join(' · ')}</span><br><span dir="ltr">${CONTACT.fb} · ${CONTACT.ig}</span></div></section></body></html>`;

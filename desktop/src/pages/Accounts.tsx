@@ -6,12 +6,13 @@ import { DeleteRecord, Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRa
 import { PrintBar } from '@/components/PrintBar';
 import { longDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
+import { useUiMode, ADVANCED_ACCOUNT_TABS } from '@/lib/prefs';
 
 export default function Accounts() {
-  const [tab, setTab] = useState('coa'); const { can } = useAuth();
+  const [tab, setTab] = useState('coa'); const { can } = useAuth(); const { simple } = useUiMode();
   const tabs: [string, string][] = [['coa', 'Chart of accounts'], ['ledger', 'General ledger'], ['cash', 'Cash book'], ['bank', 'Bank book'], ['day', 'Day book'], ['tb', 'Trial balance'], ['vouchers', 'Vouchers'], ['journal', 'Journal entry']];
   return (<><PageTitle title="Accounts" sub="Double-entry books. Every transaction in the software posts here automatically; nothing is ever deleted, only reversed." />
-    <Tabs value={tab} onChange={setTab} tabs={tabs.filter(([k]) => k !== 'journal' || can('accounts.post'))} />
+    <Tabs value={tab} onChange={setTab} tabs={tabs.filter(([k]) => (k !== 'journal' || can('accounts.post')) && !(simple && ADVANCED_ACCOUNT_TABS.includes(k)))} />
     {tab === 'coa' && <Coa />}{tab === 'ledger' && <Ledger />}{tab === 'cash' && <Book kind="cash" />}{tab === 'bank' && <Book kind="bank" />}{tab === 'day' && <DayBook />}{tab === 'tb' && <Trial />}{tab === 'vouchers' && <Vouchers />}{tab === 'journal' && <Journal />}</>);
 }
 

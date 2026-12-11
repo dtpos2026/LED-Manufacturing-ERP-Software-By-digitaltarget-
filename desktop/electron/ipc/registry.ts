@@ -36,7 +36,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.6.0', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.7.0', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -57,9 +57,11 @@ export const registry: Record<string, Entry> = {
   // --- settings ---
   'settings:get': R(null, ({ db }) => {
     const row = one<any>(db, 'SELECT name, tagline, address, phone, email, ntn, logo_path logo, currency, terms_en termsEn, terms_ur termsUr, invoice_footer_lang footerLang, backup_reminder_days reminderDays, theme_json themeJson FROM company_settings WHERE id=1')!;
-    const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price','show_warranty')").map((r) => [r.key, r.value]));
-    return { ...row, showWarranty: m.show_warranty !== '0', plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
+    const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price','show_warranty','ui_mode')").map((r) => [r.key, r.value]));
+    return { ...row, showWarranty: m.show_warranty !== '0', uiMode: m.ui_mode === 'featured' ? 'featured' : 'simple', plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
   }),
+  /** Complimentary (simple, default) or Featured (advanced). Only changes what the screens show; no data or feature is touched. */
+  'settings:saveMode': W('settings.manage', ({ db }, p, c) => { const m = p?.mode === 'featured' ? 'featured' : 'simple'; run(db, "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('ui_mode', ?)", m); audit(db, c, 'settings.mode', 'settings', undefined, { mode: m }); return m; }),
   'settings:saveTheme': W('settings.manage', ({ db }, p) => { const t = ThemeConfigSchema.parse(p); run(db, "UPDATE company_settings SET theme_json=?, updated_at=datetime('now') WHERE id=1", JSON.stringify(t));
     // A theme saved on this computer stays: only a Super Admin theme published AFTER now (a higher version) may replace it.
     const seen = one<any>(db, "SELECT value FROM app_meta WHERE key='theme_server_seen'")?.value, cur = one<any>(db, "SELECT value FROM app_meta WHERE key='theme_version'")?.value;
