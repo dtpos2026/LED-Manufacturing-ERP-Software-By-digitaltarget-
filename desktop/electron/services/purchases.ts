@@ -214,4 +214,23 @@ export function saveBankAccount(db: Db, ctx: Ctx, x: { name: string; accountNo?:
   audit(db, ctx, 'bank.create', 'bank_accounts', id);
   return id;
 }
+/**
+ * Edit a bank account, including its opening balance AFTER it was created and used (e.g. payments already made from it).
+ * Only the difference is posted, as a visible OPENING entry dated `openingDate`, so the bank book shows the opening amount first and nothing is rewritten.
+ */
+export function updateBankAccount(db: Db, ctx: Ctx, id: number, x: { name: string; accountNo?: string; bankName?: string; openingBalance?: number; openingDate?: string }): number {
+  const b = one<any>(db, 'SELECT * FROM bank_accounts WHERE id=?', id);
+  if (!b) throw new AppError('NOT_FOUND', 'Bank account not found');
+  if (!x.name?.trim()) throw new AppError('NAME', 'Name is required');
+  const want = Math.round(x.openingBalance ?? b.opening_balance);
+  if (!Number.isFinite(want) || want < 0) throw new AppError('BAD_AMOUNT', 'Opening balance cannot be negative');
+  if (x.openingDate && !/^\d{4}-\d{2}-\d{2}$/.test(x.openingDate)) throw new AppError('INPUT', 'Choose a valid date');
+  const delta = want - b.opening_balance;
+  run(db, 'UPDATE bank_accounts SET name=?, account_no=?, bank_name=?, opening_balance=? WHERE id=?', x.name.trim(), x.accountNo ?? null, x.bankName ?? null, want, id);
+  run(db, 'UPDATE accounts SET name=? WHERE id=?', `Bank - ${x.name.trim()}`, b.gl_account_id);
+  if (delta !== 0) postJournal(db, ctx, { date: x.openingDate ?? today(), description: `Opening balance${b.opening_balance ? ' correction' : ''} - ${x.name.trim()}`, refType: 'OPENING', refId: id,
+    lines: [{ account: b.gl_account_id, debit: delta > 0 ? delta : 0, credit: delta < 0 ? -delta : 0 }, { account: '3200', debit: delta < 0 ? -delta : 0, credit: delta > 0 ? delta : 0 }] });
+  audit(db, ctx, 'bank.update', 'bank_accounts', id, { opening: want });
+  return id;
+}
 export const listBankAccounts = (db: Db) => all(db, `SELECT b.*, COALESCE((SELECT SUM(debit-credit) FROM journal_entry_lines WHERE account_id=b.gl_account_id),0) balance FROM bank_accounts b WHERE is_active=1 ORDER BY name`);

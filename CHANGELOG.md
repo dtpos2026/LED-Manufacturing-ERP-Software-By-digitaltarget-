@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.3 - Opening balance for a bank account already in use
+- Accounts > Chart of accounts > Bank accounts: new "Edit / opening balance" button. A bank account can now be renamed, get its account number, and have its opening balance added or corrected at any time, even after payments were made from it.
+- Only the difference is posted, as a visible Opening entry on the date you choose (use a date on or before the first payment), so the bank book shows the opening amount first and nothing is rewritten.
+
 ## 1.5.2 - Calculation hardening (random-operation test)
 - New stress test: 750 random actions (purchases, payments, edits, sales, production, reversals, deletes) with the whole-software audit run after every action. It found and fixed:
   - Reversing a production run left a small cost difference between the books and the stock value; the difference is now booked as a visible cost-variance entry.

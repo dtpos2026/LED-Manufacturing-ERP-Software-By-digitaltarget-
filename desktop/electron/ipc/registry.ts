@@ -36,7 +36,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.5.2', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.5.3', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -117,6 +117,7 @@ export const registry: Record<string, Entry> = {
   'expenses:reverse': W('transactions.reverse', ({ db }, p, c) => B.reverseExpense(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
   'expenses:addAccount': W('expenses.manage', ({ db }, p, c) => A.addExpenseAccount(db, c, str(p?.name, 'Name is required'))),
   'banks:list': R('', ({ db }) => B.listBankAccounts(db)),
+  'banks:update': W('accounts.post', ({ db }, p, c) => B.updateBankAccount(db, c, num(p?.id), p?.data)),
   'banks:save': W('accounts.post', ({ db }, p, c) => B.saveBankAccount(db, c, p)),
 
   // --- production ---

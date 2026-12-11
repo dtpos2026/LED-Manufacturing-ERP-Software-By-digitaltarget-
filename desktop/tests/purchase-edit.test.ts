@@ -5,6 +5,7 @@ import { SYSTEM, one } from '../electron/services/core';
 import * as B from '../electron/services/purchases';
 import * as MT from '../electron/services/maintenance';
 import { saveParty } from '../electron/services/parties';
+import { runAudit } from '../electron/services/integrity';
 import { trialBalance } from '../electron/services/accounting';
 
 const setup = () => {
@@ -60,5 +61,17 @@ describe('purchase edit', () => {
     const j = one<{ n: number }>(db, 'SELECT COUNT(*) n FROM journal_entries')!.n;
     tx(db, () => MT.deleteDoc(db, SYSTEM, 'payment', pid));
     expect(inv(db, b).paid_amount).toBe(0); expect(one<{ n: number }>(db, 'SELECT COUNT(*) n FROM journal_entries')!.n).toBe(j - 3); expect(trialBalance(db).balanced).toBe(true);
+  });
+  it('opening balance can be added to a bank account that is already in use', () => {
+    const { db, sup } = setup(); const bank = tx(db, () => B.saveBankAccount(db, SYSTEM, { name: 'HBL Main' }));
+    const pid = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 10, 1000)));
+    tx(db, () => B.paySupplier(db, SYSTEM, { partyId: sup, invoiceId: pid, amount: 4000, method: 'BANK', bankAccountId: bank }));
+    expect(B.listBankAccounts(db).find((b: any) => b.id === bank)!.balance).toBe(-4000);          // paid from an account with no opening yet
+    tx(db, () => B.updateBankAccount(db, SYSTEM, bank, { name: 'HBL Main', accountNo: '1234', openingBalance: 500000, openingDate: '2026-12-01' }));
+    expect(B.listBankAccounts(db).find((b: any) => b.id === bank)!).toMatchObject({ balance: 496000, opening_balance: 500000, account_no: '1234' });
+    tx(db, () => B.updateBankAccount(db, SYSTEM, bank, { name: 'HBL Main', openingBalance: 450000, openingDate: '2026-12-01' }));      // correct it again
+    expect(B.listBankAccounts(db).find((b: any) => b.id === bank)!.balance).toBe(446000);
+    expect(() => tx(db, () => B.updateBankAccount(db, SYSTEM, bank, { name: 'HBL Main', openingBalance: -1 }))).toThrow(/negative/);
+    expect(trialBalance(db).balanced).toBe(true); expect(runAudit(db).failed).toBe(0);
   });
 });
