@@ -107,7 +107,8 @@ export function registerIpc(db: Db, opts: Opts): void {
   });
   native('backup:autoNow', 'backup.manage', async () => { const r = AB.runAuto(db, opts.dbPath, true); if (r.error) throw new Error('The backup could not be saved: ' + r.error); return { ...autoStatus(), file: r.file }; });
   setTimeout(() => AB.runAuto(db, opts.dbPath), 20_000).unref();
-  setInterval(() => AB.runAuto(db, opts.dbPath), 3_600_000).unref();   // checked hourly: a new dated file is made once per day
+  setInterval(() => { AB.runAuto(db, opts.dbPath); AB.monitor(db, opts.dbPath); }, 600_000).unref();   // every 10 min: daily file once a day, and refreshed (verified) whenever data changed and the last copy is 30+ min old
+  native('backup:health', 'backup.manage', async () => AB.health(db, opts.dbPath));
 
   // --- bulk import from Excel / CSV: template download, file preview (nothing saved), then import ---
   const imports = new Map<string, { kind: Kind; grid: string[][]; name: string; at: number }>();
@@ -204,7 +205,7 @@ export function registerIpc(db: Db, opts: Opts): void {
   native('cloud:status', null, async () => ({ consent: cst.consent ?? null, deviceId: cst.deviceId.slice(0, 8), place: cst.place ? { lat: cst.place.lat, lng: cst.place.lng, accuracy: cst.place.accuracy } : null, reason: lastFixReason }));
   // --- user guide (PDF) opens in the computer's PDF viewer / browser ---
   native('help:open', null, async (p) => {
-    const lang = p?.lang === 'ur' ? 'UR' : 'EN'; const dir = app.isPackaged ? path.join(process.resourcesPath, 'guide') : path.join(__dirname, '../../../docs');
+    const lang = p?.lang === 'ur' ? 'UR' : p?.lang === 'full' ? 'ILLUSTRATED' : 'EN'; const dir = app.isPackaged ? path.join(process.resourcesPath, 'guide') : path.join(__dirname, '../../../docs');
     const f = [`USER-GUIDE-${lang}.pdf`, `USER-GUIDE-${lang}.html`].map((n) => path.join(dir, n)).find((x) => fs.existsSync(x)); if (!f) throw new Error('The user guide file was not found.');
     const err = await shell.openPath(f); if (err) throw new Error(err); return true;
   });

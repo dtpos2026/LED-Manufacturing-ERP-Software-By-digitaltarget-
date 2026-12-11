@@ -7,11 +7,13 @@ import { runAudit } from '../electron/services/integrity';
 import * as B from '../electron/services/purchases';
 import * as S from '../electron/services/sales';
 import * as M from '../electron/services/production';
+import * as A from '../electron/services/accounting';
 import * as MT from '../electron/services/maintenance';
 
 /** Thousands of random business actions (including edits, reversals and deletes); after EVERY action the whole-software audit must stay clean. */
 describe('random operations never break the books', () => {
-  for (const seed of [1, 2, 3, 4, 5]) it(`seed ${seed}`, () => {
+  const SEEDS = Array.from({ length: Number(process.env.FUZZ_SEEDS ?? 8) }, (_, i) => i + 1), STEPS = Number(process.env.FUZZ_STEPS ?? 150);
+  for (const seed of SEEDS) it(`seed ${seed}`, () => {
     let x = seed * 7919; const rnd = () => (x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)], int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
     const db = openDb(':memory:'); migrate(db, path.join(__dirname, '../electron/db/migrations')); tx(db, () => loadDemo(db, SYSTEM));
     const sups = all<any>(db, 'SELECT id FROM suppliers').map((r) => r.id), custs = all<any>(db, 'SELECT id FROM customers').map((r) => r.id);
@@ -26,14 +28,20 @@ describe('random operations never break the books', () => {
       ['deletePurchase', () => { const i = ids('SELECT id FROM purchase_invoices ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'purchase', i); }],
       ['deletePayment', () => { const i = ids('SELECT id FROM payments ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'payment', i); }],
       ['production', () => M.createProduction(db, SYSTEM, { productId: pick(prods), qty: int(1, 60), freight: int(0, 500), other: int(0, 300) })],
+      ['editProduction', () => { const o = one<any>(db, "SELECT id, product_item_id p FROM production_orders WHERE status='COMPLETED' ORDER BY RANDOM() LIMIT 1"); if (o) M.updateProduction(db, SYSTEM, o.id, { productId: o.p, qty: int(1, 60), freight: int(0, 300), other: 0 }); }],
       ['reverseProduction', () => { const i = ids("SELECT id FROM production_orders WHERE status='COMPLETED' ORDER BY RANDOM() LIMIT 1")[0]; if (i) M.reverseProduction(db, SYSTEM, i, 'fuzz'); }],
       ['deleteProduction', () => { const i = ids('SELECT id FROM production_orders ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'production', i); }],
       ['sale', () => { const p = one<any>(db, "SELECT item_id id FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code='TRADE' AND qty>=1 ORDER BY RANDOM() LIMIT 1"); if (!p) return; const q = one<any>(db, "SELECT qty FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code='TRADE' AND item_id=?", p.id).qty; S.createSale(db, SYSTEM, { customerId: pick(custs), discount: 0, lines: [{ productId: p.id, qty: Math.max(1, Math.floor(q * rnd())), rate: int(100, 90000) }] }); }],
+      ['editSale', () => { const i = one<any>(db, "SELECT id FROM sales_invoices WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (!i) return; const d = S.getSale(db, i.id)!; const f = int(0, 1) ? 1 : 0.5; S.updateSale(db, SYSTEM, i.id, { customerId: pick(custs), date: d.invoice_date, discount: 0, paid: 0, method: 'CREDIT', lines: d.lines.map((l: any) => ({ productId: l.product_item_id, qty: Math.max(1, Math.floor(l.qty * f)), rate: Math.round(l.rate * pick([1, 1.1, 0.9])), discount: 0 })) }); }],
+      ['expense', () => B.createExpense(db, SYSTEM, { accountCode: pick(['6100', '6200', '6300']), amount: int(100, 90000), method: 'CASH' })],
+      ['editExpense', () => { const e = one<any>(db, "SELECT e.id, a.code FROM expenses e JOIN accounts a ON a.id=e.account_id WHERE e.status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (e) B.updateExpense(db, SYSTEM, e.id, { accountCode: pick(['6100', '6200', '6300']), amount: int(100, 90000), method: pick(['CASH', 'BANK']) }); }],
+      ['journal', () => { const a = int(100, 50000); A.manualJournal(db, SYSTEM, { date: '2026-12-01', description: 'fz', lines: [{ accountCode: '1000', debit: a }, { accountCode: '3000', credit: a }] }); }],
+      ['editJournal', () => { const e = one<any>(db, "SELECT id FROM journal_entries WHERE ref_type='MANUAL' AND status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (e) { const a = int(100, 50000); A.updateManualJournal(db, SYSTEM, e.id, { date: '2026-12-02', description: 'fz2', lines: [{ accountCode: '1000', debit: a }, { accountCode: '3100', credit: a }] }); } }],
       ['reverseSale', () => { const i = ids("SELECT id FROM sales_invoices WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1")[0]; if (i) S.reverseSale(db, SYSTEM, i, 'fuzz'); }],
       ['deleteSale', () => { const i = ids('SELECT id FROM sales_invoices ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'sale', i); }],
     ];
     let done = 0; const log: string[] = [];
-    for (let n = 0; n < 150; n++) {
+    for (let n = 0; n < STEPS; n++) {
       const [name, fn] = pick(ops);
       try { tx(db, fn); done++; } catch (e: any) { if (!/INSUFFICIENT|already|Reverse|linked|exceeds|ALREADY|cannot|stock|returns|receipts|Delete that|Insufficient|HAS_/i.test(String(e.message))) throw new Error(`${name}: ${e.message}`); continue; }   // refusals (not enough stock etc.) are fine, silent corruption is not
       log.push(name); const bad = runAudit(db).checks.filter((c) => !c.ok);
@@ -53,6 +61,7 @@ describe('random operations never break the books', () => {
       }
       if (bad.length) throw new Error(`After step ${n} (${name}) [${log.slice(-6).join(' > ')}]: ${bad.map((c) => c.title + ': ' + c.rows.slice(0, 2).join(' | ')).join(' || ')}`);
     }
+    if (process.env.FUZZ_TALLY) { const t: Record<string, number> = {}; log.forEach((l) => (t[l] = (t[l] ?? 0) + 1)); console.log('TALLY', seed, JSON.stringify(t)); }
     expect(done).toBeGreaterThan(30);
   });
 });

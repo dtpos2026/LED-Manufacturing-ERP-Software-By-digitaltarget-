@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
 import { DeleteRecord, Btn, Field, Inp, Sel, Modal, Table, Tabs, Toolbar, DateRange, Stat, ReasonDialog, DeleteBtn, useQuery, useAct, rs, toPaisa, iso, monthStart, statusChip } from '@/components/kit';
@@ -30,11 +31,12 @@ function BankForm({ edit, onClose, onSaved }: { edit?: BankRow; onClose: () => v
       {edit && <Field label="Opening balance as of" hint="Use a date on or before the first payment from this account."><Inp type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>}</div></Modal>;
 }
 
-interface LRow { date: string; entry_no: string; description: string; status: string; debit: number; credit: number; balance: number; id?: number }
+interface LRow { ref_type?: string; date: string; entry_no: string; description: string; status: string; debit: number; credit: number; balance: number; id?: number }
 interface LData { account: { code: string; name: string }; opening: number; closing: number; rows: LRow[] }
 function LedgerTable({ d }: { d?: LData }) {
-  return <div className="print-area"><Table dense rows={d?.rows ?? []} empty="No entries in this period." cols={[{ h: 'Date', r: (r) => longDate(r.date) }, { h: 'Entry', k: 'entry_no' }, { h: 'Description', r: (r) => <span className={r.status === 'REVERSED' ? 'line-through text-muted' : ''}>{r.description}</span> }, { h: 'Debit', right: true, r: (r) => (r.debit ? rs(r.debit) : '') }, { h: 'Credit', right: true, r: (r) => (r.credit ? rs(r.credit) : '') }, { h: 'Balance', right: true, r: (r) => <b>{rs(r.balance)}</b> }]}
-    foot={d && <tr><td colSpan={5} className="px-3 py-2 font-bold">Opening {rs(d.opening)} · Closing balance</td><td className="px-3 py-2 r font-bold">{rs(d.closing)}</td></tr>} /></div>;
+  const [open, setOpen] = useState<number | null>(null);
+  return <div className="print-area"><Table dense rows={d?.rows ?? []} onRow={(r) => r.id && setOpen(r.id)} empty="No entries in this period." cols={[{ h: 'Date', r: (r) => longDate(r.date) }, { h: 'Entry', k: 'entry_no' }, { h: 'Description', r: (r) => <span className={r.status === 'REVERSED' ? 'line-through text-muted' : ''}>{r.description}</span> }, { h: 'Debit', right: true, r: (r) => (r.debit ? rs(r.debit) : '') }, { h: 'Credit', right: true, r: (r) => (r.credit ? rs(r.credit) : '') }, { h: 'Balance', right: true, r: (r) => <b>{rs(r.balance)}</b> }]}
+    foot={d && <tr><td colSpan={5} className="px-3 py-2 font-bold">Opening {rs(d.opening)} · Closing balance</td><td className="px-3 py-2 r font-bold">{rs(d.closing)}</td></tr>} />{open && <JournalView id={open} onClose={() => setOpen(null)} />}<p className="text-xs text-muted mt-2 print:hidden">Click any row to open the entry — manual entries can be edited right there; entries made by a sale, purchase, voucher or expense are corrected by editing that document.</p></div>;
 }
 function Ledger() {
   const accs = useQuery<{ code: string; name: string }[]>('accounts:list'); const [code, setCode] = useState('1000'), [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso());
@@ -54,17 +56,25 @@ function DayBook() {
     {open && <JournalView id={open} onClose={() => setOpen(null)} />}</>;
 }
 function JournalView({ id, onClose }: { id: number; onClose: () => void }) {
-  const q = useQuery<{ entry: { entry_no: string; description: string; entry_date: string; status: string; ref_type: string }; lines: { code: string; name: string; debit: number; credit: number }[] }>('accounts:journal', { id }); const { can } = useAuth(); const { act } = useAct(); const [rev, setRev] = useState(false); const e = q.data?.entry;
-  return <Modal title={e ? `${e.entry_no} · ${longDate(e.entry_date)}` : 'Entry'} onClose={onClose} footer={e?.status === 'POSTED' && e.ref_type === 'MANUAL' && can('transactions.reverse') ? <Btn kind="danger" onClick={() => setRev(true)}>Reverse entry</Btn> : undefined}>
-    <p className="text-sm mb-3">{e?.description}</p><Table dense rows={q.data?.lines ?? []} cols={[{ h: 'Account', r: (l) => `${l.code} – ${l.name}` }, { h: 'Debit', right: true, r: (l) => (l.debit ? rs(l.debit) : '') }, { h: 'Credit', right: true, r: (l) => (l.credit ? rs(l.credit) : '') }]} />
-    {e && e.ref_type !== 'MANUAL' && <p className="text-xs text-muted mt-3">This entry was created by a document ({e.ref_type?.toLowerCase()}). To undo it, reverse the document itself.</p>}
+  const q = useQuery<{ entry: { entry_no: string; description: string; entry_date: string; status: string; ref_type: string }; lines: { code: string; name: string; debit: number; credit: number }[] }>('accounts:journal', { id }); const { can } = useAuth(); const { act } = useAct(); const nav = useNavigate(); const [rev, setRev] = useState(false), [ed, setEd] = useState(false); const e = q.data?.entry;
+  const manual = e?.ref_type === 'MANUAL', live = e?.status === 'POSTED';
+  const src: Record<string, [string, string]> = { PURCHASE: ['/purchases', 'Purchases'], SALE: ['/sales', 'Sales & Invoices'], PRODUCTION: ['/production', 'Production'], EXPENSE: ['/expenses', 'Expenses'], PAYMENT: ['/accounts', 'Accounts → Vouchers'], RECEIPT: ['/accounts', 'Accounts → Vouchers'] };
+  const go = e?.ref_type ? src[e.ref_type] : undefined;
+  return <Modal title={e ? `${e.entry_no} · ${longDate(e.entry_date)}` : 'Entry'} onClose={onClose} footer={e && live ? <>{manual && can('accounts.post') && <Btn onClick={() => setEd(true)}>Edit entry</Btn>}{manual && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse entry</Btn>}{!manual && go && <Btn onClick={() => { onClose(); nav(go[0]); }}>Open {go[1]} to edit</Btn>}</> : undefined}>
+    <p className="text-sm mb-3">{e?.description}{e && !live && <span className="ml-2">{statusChip(e.status)}</span>}</p><Table dense rows={q.data?.lines ?? []} cols={[{ h: 'Account', r: (l) => `${l.code} – ${l.name}` }, { h: 'Debit', right: true, r: (l) => (l.debit ? rs(l.debit) : '') }, { h: 'Credit', right: true, r: (l) => (l.credit ? rs(l.credit) : '') }]} />
+    {e && !manual && <p className="text-xs text-muted mt-3">This entry was created by a document ({e.ref_type?.toLowerCase()}). To correct it, edit that document — this entry is cancelled and re-posted automatically.</p>}
+    {ed && e && <Modal wide title={`Edit ${e.entry_no}`} onClose={() => setEd(false)}><Journal initial={{ id, date: e.entry_date, desc: e.description, lines: q.data!.lines }} onDone={() => { setEd(false); onClose(); }} /></Modal>}
     {rev && <ReasonDialog danger title="Reverse journal entry" confirm="Reverse" onClose={() => setRev(false)} onSubmit={async (reason) => { await act('accounts:reverseEntry', { id, reason }, 'Entry reversed'); setRev(false); onClose(); }} />}</Modal>;
 }
 function Trial() {
-  const [asOf, setAsOf] = useState(iso()); const q = useQuery<{ rows: { code: string; name: string; balanceDr: number; balanceCr: number }[]; totalDebit: number; totalCredit: number; balanced: boolean }>('reports:trialBalance', { asOf }); const d = q.data;
+  const [asOf, setAsOf] = useState(iso()), [acc, setAcc] = useState<string | null>(null); const q = useQuery<{ rows: { code: string; name: string; balanceDr: number; balanceCr: number }[]; totalDebit: number; totalCredit: number; balanced: boolean }>('reports:trialBalance', { asOf }); const d = q.data;
   return <><Toolbar><span className="text-sm text-muted">As of</span><Inp type="date" style={{ width: 160 }} value={asOf} onChange={(e) => setAsOf(e.target.value)} /><div className="flex-1" />{d && <span className={`text-sm font-bold ${d.balanced ? 'text-emerald-600' : 'text-red-600'}`}>{d.balanced ? '✓ Books are balanced' : '✗ Out of balance'}</span>}<PrintBar name="Trial-balance" sub={`As of ${longDate(asOf)}`} /></Toolbar>
-    <div className="print-area"><h2 className="font-bold text-lg mb-2 hidden print:block">Trial Balance as of {asOf}</h2><Table dense rows={d?.rows ?? []} empty="No entries yet." cols={[{ h: 'Code', k: 'code', w: 80 }, { h: 'Account', k: 'name' }, { h: 'Debit', right: true, r: (r) => (r.balanceDr ? rs(r.balanceDr) : '') }, { h: 'Credit', right: true, r: (r) => (r.balanceCr ? rs(r.balanceCr) : '') }]}
-      foot={d && <tr><td colSpan={2} className="px-3 py-2 font-bold">Total</td><td className="px-3 py-2 r font-bold">{rs(d.totalDebit)}</td><td className="px-3 py-2 r font-bold">{rs(d.totalCredit)}</td></tr>} /></div></>;
+    <div className="print-area"><h2 className="font-bold text-lg mb-2 hidden print:block">Trial Balance as of {asOf}</h2><Table dense rows={d?.rows ?? []} onRow={(r) => setAcc(r.code)} empty="No entries yet." cols={[{ h: 'Code', k: 'code', w: 80 }, { h: 'Account', k: 'name' }, { h: 'Debit', right: true, r: (r) => (r.balanceDr ? rs(r.balanceDr) : '') }, { h: 'Credit', right: true, r: (r) => (r.balanceCr ? rs(r.balanceCr) : '') }]}
+      foot={d && <tr><td colSpan={2} className="px-3 py-2 font-bold">Total</td><td className="px-3 py-2 r font-bold">{rs(d.totalDebit)}</td><td className="px-3 py-2 r font-bold">{rs(d.totalCredit)}</td></tr>} />{acc && <AccountModal code={acc} to={asOf} onClose={() => setAcc(null)} />}<p className="text-xs text-muted mt-2 print:hidden">Click an account to see every entry behind its balance.</p></div></>;
+}
+function AccountModal({ code, to, onClose }: { code: string; to: string; onClose: () => void }) {
+  const q = useQuery<LData>('accounts:ledger', { code, from: '2000-01-01', to });
+  return <Modal wide title={q.data ? `${q.data.account.code} – ${q.data.account.name}` : 'Account'} onClose={onClose}><LedgerTable d={q.data} /></Modal>;
 }
 function Vouchers() {
   const [from, setFrom] = useState(monthStart()), [to, setTo] = useState(iso()); const q = useQuery<{ payments: any[]; receipts: any[] }>('vouchers:list', { from, to }); const { can } = useAuth(); const { act } = useAct(); const [rev, setRev] = useState<{ kind: string; id: number } | null>(null), [edit, setEdit] = useState<{ kind: string; v: any } | null>(null);
@@ -92,15 +102,25 @@ function VoucherEdit({ kind, v, onClose, onSaved }: { kind: string; v: any; onCl
       <Field label="Notes" className="col-span-2"><Inp value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field></div>
     <p className="text-xs text-muted mt-3">The voucher number stays. The old entry is cancelled and the corrected one posted automatically.</p></Modal>;
 }
-function Journal() {
+function Journal({ initial, onDone }: { initial?: { id: number; date: string; desc: string; lines: { code: string; debit: number; credit: number }[] }; onDone?: () => void }) {
   const accs = useQuery<{ code: string; name: string }[]>('accounts:list'); const { act, busy } = useAct(); const blocked = ['1100', '2000', '1200', '1210', '1230'];
-  const [date, setDate] = useState(iso()), [desc, setDesc] = useState(''); const [L, setL] = useState([{ code: '', dr: '', cr: '' }, { code: '', dr: '', cr: '' }]);
+  const blank = () => [{ code: '', dr: '', cr: '' }, { code: '', dr: '', cr: '' }];
+  const [date, setDate] = useState(initial?.date ?? iso()), [desc, setDesc] = useState(initial?.desc ?? ''); const [L, setL] = useState(initial ? initial.lines.map((l) => ({ code: l.code, dr: l.debit ? String(l.debit / 100) : '', cr: l.credit ? String(l.credit / 100) : '' })) : blank());
   const dr = L.reduce((s, l) => s + toPaisa(l.dr), 0), cr = L.reduce((s, l) => s + toPaisa(l.cr), 0); const set = (i: number, p: Partial<(typeof L)[0]>) => setL(L.map((l, k) => (k === i ? { ...l, ...p } : l)));
-  const post = async () => { const r = await act('accounts:manualJournal', { date, description: desc, lines: L.filter((l) => l.code).map((l) => ({ accountCode: l.code, debit: toPaisa(l.dr), credit: toPaisa(l.cr) })) }, 'Journal posted'); if (r !== undefined) { setDesc(''); setL([{ code: '', dr: '', cr: '' }, { code: '', dr: '', cr: '' }]); } };
-  return <div className="card p-5"><div className="grid grid-cols-4 gap-4 mb-4"><Field label="Date"><Inp type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field><Field label="Description" className="col-span-3"><Inp value={desc} onChange={(e) => setDesc(e.target.value)} /></Field></div>
+  const used = L.filter((l) => l.code && (toPaisa(l.dr) > 0 || toPaisa(l.cr) > 0));
+  // The button is always visible; if something is missing it says exactly what.
+  const problem = !desc.trim() ? 'Write a description' : used.length < 2 ? 'Choose at least two accounts and enter an amount on each' : L.some((l) => (toPaisa(l.dr) > 0 || toPaisa(l.cr) > 0) && !l.code) ? 'Choose an account for every amount' : dr !== cr ? `Debit and credit must be equal (difference PKR ${rs(Math.abs(dr - cr))})` : dr === 0 ? 'Enter an amount' : '';
+  const post = async () => {
+    if (problem) return;
+    const data = { date, description: desc, lines: used.map((l) => ({ accountCode: l.code, debit: toPaisa(l.dr), credit: toPaisa(l.cr) })) };
+    const r = initial ? await act('accounts:updateJournal', { id: initial.id, data }, 'Entry corrected') : await act('accounts:manualJournal', data, 'Journal posted');
+    if (r !== undefined) { if (initial) onDone?.(); else { setDesc(''); setL(blank()); } }
+  };
+  return <div className={initial ? '' : 'card p-5'}><div className="grid grid-cols-4 gap-4 mb-4"><Field label="Date"><Inp type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field><Field label="Description" className="col-span-3"><Inp value={desc} placeholder="e.g. Opening balance of cash" onChange={(e) => setDesc(e.target.value)} /></Field></div>
     <table className="tbl"><thead><tr><th>Account</th><th className="r" style={{ width: 160 }}>Debit</th><th className="r" style={{ width: 160 }}>Credit</th><th style={{ width: 44 }} /></tr></thead><tbody>{L.map((l, i) => <tr key={i}><td><Sel value={l.code} onChange={(e) => set(i, { code: e.target.value })}><option value="">Select account…</option>{accs.data?.filter((a) => !blocked.includes(a.code)).map((a) => <option key={a.code} value={a.code}>{a.code} – {a.name}</option>)}</Sel></td>
       <td><Inp type="number" min={0} step="0.01" value={l.dr} onChange={(e) => set(i, { dr: e.target.value, cr: '' })} /></td><td><Inp type="number" min={0} step="0.01" value={l.cr} onChange={(e) => set(i, { cr: e.target.value, dr: '' })} /></td><td>{L.length > 2 && <Btn sm aria-label="Remove" onClick={() => setL(L.filter((_, k) => k !== i))}><Trash2 size={14} /></Btn>}</td></tr>)}</tbody></table>
-    <div className="flex items-center gap-3 mt-3"><Btn sm onClick={() => setL([...L, { code: '', dr: '', cr: '' }])}><Plus size={14} />Add line</Btn><div className="flex-1" /><span className={`text-sm font-semibold ${dr === cr && dr > 0 ? 'text-emerald-600' : 'text-red-600'}`}>Debit {rs(dr)} · Credit {rs(cr)}</span><Btn kind="primary" disabled={busy || dr !== cr || dr === 0 || !desc.trim()} onClick={post}>Post journal</Btn></div>
-    <p className="text-xs text-muted mt-3">Customer, supplier and inventory accounts are not available here; they are posted through Sales, Purchases and Production so the sub-ledgers always agree.</p></div>;
+    <div className="flex items-center gap-3 mt-3"><Btn sm onClick={() => setL([...L, { code: '', dr: '', cr: '' }])}><Plus size={14} />Add line</Btn><div className="flex-1" /><span className={`text-sm font-semibold ${dr === cr && dr > 0 ? 'text-emerald-600' : 'text-red-600'}`}>Debit {rs(dr)} · Credit {rs(cr)}</span><Btn kind="primary" disabled={busy} onClick={post} title={problem}>{initial ? 'Save changes' : 'Post journal'}</Btn></div>
+    {problem && <p className="text-sm text-amber-700 mt-2">To post: {problem}.</p>}
+    <p className="text-xs text-muted mt-3">Example opening balance: Debit “Cash in Hand” 5,000 and Credit “Owner Capital” (or Opening Balance Equity) 5,000. Customer, supplier and inventory accounts are not available here; they are posted through Sales, Purchases and Production so the sub-ledgers always agree.</p></div>;
 }
 export { Stat };

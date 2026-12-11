@@ -102,8 +102,8 @@ export function deleteDoc(db: Db, ctx: Ctx, kind: string, id: number): void {
   for (const [t, col, what] of k.blockers ?? []) if (one(db, `SELECT 1 FROM ${t} WHERE ${col}=?`, id)) throw new AppError('LINKED', `This ${k.label} has ${what} linked to it. Delete that first.`);
   // A document that moved stock (purchase, production, sale) cannot be erased once later movements of the same items have been priced on top of it: that would silently re-price history. Use Reverse instead.
   if (doc.status === 'REVERSED' && (kind === 'purchase' || kind === 'production' || kind === 'sale')) throw new AppError('ALREADY_REVERSED', `This ${k.label} is already reversed. A reversed document stays in the records as history (it has no effect on stock or accounts), so it is kept.`);
-  if (kind === 'purchase' && doc.status === 'POSTED' && one(db, "SELECT 1 FROM stock_transactions WHERE ref_type='REVERSAL' AND ref_id=? AND note=?", id, `Reversal of ${doc.invoice_no}`))
-    throw new AppError('EDITED', 'This purchase was edited, so its history must stay. Use Edit to correct it again, or Reverse to cancel it.');
+  if ((kind === 'purchase' || kind === 'sale') && doc.status === 'POSTED' && one(db, "SELECT 1 FROM stock_transactions WHERE ref_id=? AND ((ref_type='REVERSAL' AND note=?) OR (ref_type='ADJUSTMENT' AND note=?))", id, `Reversal of ${doc.invoice_no}`, `Revaluation of ${doc.invoice_no}`))
+    throw new AppError('EDITED', 'This document was edited, so its history must stay. Use Edit to correct it again, or Reverse to cancel it.');
   if (kind === 'purchase' || kind === 'production' || kind === 'sale') {
     const own = `(ref_id=${Number(id)} AND ref_type IN (${k.stock.map((s) => `'${s}'`).join(',')}))${doc.invoice_no ?? doc.order_no ? ` OR (ref_type='REVERSAL' AND ref_id=${Number(id)} AND note=${JSON.stringify(`Reversal of ${doc.invoice_no ?? doc.order_no}`).replace(/"/g, "'")})` : ''}`;
     const last = n(db, `SELECT MAX(id) v FROM stock_transactions WHERE ${own}`);

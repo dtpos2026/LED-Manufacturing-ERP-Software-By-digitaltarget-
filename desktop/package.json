@@ -1,7 +1,7 @@
 {
   "name": "led-bulb-manufacturing-erp",
   "productName": "LED Bulb Manufacturing ERP",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "description": "LED Bulb Manufacturing & Accounts Management System - Developed by Digital Target - Software & Technologies",
   "author": "Digital Target - Software & Technologies",
   "private": true,
@@ -16,6 +16,7 @@
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
     "dev:bridge": "node scripts/dev-bridge.mjs",
+    "sync:guide": "node scripts/sync-guide.mjs",
     "prebuild": "node ../scripts/ensure-deps.mjs . && node ../scripts/sync-licence-key.mjs && npm run build -w @dt/contracts"
   },
   "devDependencies": {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 - Everything editable, smart backup, guide inside the software
+- **Purchases:** editing a paid / part-paid invoice no longer fails with a stock error. Only the *difference* is posted: a price, freight, supplier or date correction re-values the stock still on hand (even when part of the material is already used in production); lowering the quantity below what was used gives a clear message and changes nothing.
+- **Edit added** to: Sales invoices (customer, date, products, qty, rate, discount, received), Expenses, Production runs (while the bulbs are unsold) and manual Journal entries. The document number is kept; the old entry stays as history.
+- **Accounts:** Journal entry "Post journal" button is always visible and says exactly what is missing (description, accounts, debit = credit). Every entry in General ledger, Cash/Bank book, Day book and Trial balance can be opened; manual entries have Edit / Reverse, entries made by a document have a button that opens that document to edit it.
+- **Smart backup:** before each automatic backup the data is inspected (same checks as Data accuracy), the copy is written, re-opened and verified (integrity and row counts), and only then kept; a damaged copy never replaces a good one. The data is watched every 10 minutes and today's backup is refreshed when something changed. Settings > Backup shows a "Backup health" panel with history.
+- **User guide inside the software:** Settings > User Guide & Support now shows the complete guide as text in English and Urdu with search, and opens the new 39-page illustrated PDF (screenshots with numbered arrows).
+- Audit: "every sold piece left stock once" understands edited sales; sale unit cost stored at full precision. Delete is refused for edited sales.
+- Tests: 121 tests, plus a random stress test of 12,000 operations (including every new edit) with the whole-software audit after each step: no failure.
+
 ## 1.5.3 - Opening balance for a bank account already in use
 - Accounts > Chart of accounts > Bank accounts: new "Edit / opening balance" button. A bank account can now be renamed, get its account number, and have its opening balance added or corrected at any time, even after payments were made from it.
 - Only the difference is posted, as a visible Opening entry on the date you choose (use a date on or before the first payment), so the bank book shows the opening amount first and nothing is rewritten.

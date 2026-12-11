@@ -39,7 +39,7 @@ export function balanceSheet(db: Db, asOf = today()) {
 export function accountLedger(db: Db, code: string, from?: string, to?: string) {
   const acc = one<any>(db, 'SELECT * FROM accounts WHERE code=?', code); if (!acc) throw new AppError('NO_ACCOUNT', 'Account not found');
   const dir = ['ASSET', 'EXPENSE'].includes(acc.type) ? 1 : -1;
-  const lines = all<any>(db, `SELECT e.entry_date date, e.entry_no, e.description, e.status, l.debit, l.credit, l.party_type, l.party_id FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=? AND e.is_posted=1 ORDER BY e.entry_date, e.id, l.id`, acc.id);
+  const lines = all<any>(db, `SELECT e.id, e.entry_date date, e.entry_no, e.description, e.status, e.ref_type, l.debit, l.credit, l.party_type, l.party_id FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=? AND e.is_posted=1 ORDER BY e.entry_date, e.id, l.id`, acc.id);
   const opening = from ? lines.filter((l) => l.date < from).reduce((s, l) => s + dir * (l.debit - l.credit), 0) : 0; let b = opening;
   const rows = lines.filter((l) => (!from || l.date >= from) && (!to || l.date <= to)).map((l) => ({ ...l, balance: (b += dir * (l.debit - l.credit)) }));
   return { account: acc, opening, rows, closing: b };
@@ -62,6 +62,16 @@ export function manualJournal(db: Db, ctx: Ctx, x: { date: string; description: 
   const id = postJournal(db, ctx, { date: x.date, description: x.description.trim(), refType: 'MANUAL', lines: x.lines.map((l) => ({ account: l.accountCode, debit: l.debit, credit: l.credit })) });
   audit(db, ctx, 'journal.manual', 'journal_entries', id);
   return id;
+}
+/** Edit a manual journal: the old entry is cancelled (kept as history) and the corrected one posted. Entries created by documents are edited at their source. */
+export function updateManualJournal(db: Db, ctx: Ctx, id: number, x: { date: string; description: string; lines: { accountCode: string; debit?: number; credit?: number }[] }): number {
+  const e = one<any>(db, 'SELECT ref_type, status, entry_no FROM journal_entries WHERE id=?', id);
+  if (!e) throw new AppError('NOT_FOUND', 'Entry not found');
+  if (e.ref_type !== 'MANUAL') throw new AppError('USE_SOURCE', 'This entry belongs to a document (sale, purchase, voucher, expense...). Edit that document and this entry follows it.');
+  if (e.status !== 'POSTED') throw new AppError('NOT_EDITABLE', 'This entry was already cancelled');
+  const nid = manualJournal(db, ctx, x);
+  reverseJournal(db, ctx, id, today(), `Edited, replaced by new entry`);
+  audit(db, ctx, 'journal.edit', 'journal_entries', id, { replacedBy: nid }); return nid;
 }
 export function reverseEntry(db: Db, ctx: Ctx, id: number, reason: string, date = today()): number {
   const e = one<any>(db, 'SELECT ref_type FROM journal_entries WHERE id=?', id);

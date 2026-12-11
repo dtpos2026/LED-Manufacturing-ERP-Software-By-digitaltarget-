@@ -36,7 +36,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.5.3', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.6.0', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -114,6 +114,7 @@ export const registry: Record<string, Entry> = {
     receipts: all(db, "SELECT v.*, c.name party FROM receipts v JOIN customers c ON c.id=v.customer_id WHERE (? IS NULL OR v.voucher_date>=?) AND (? IS NULL OR v.voucher_date<=?) ORDER BY v.id DESC", ...[p?.from ?? null, p?.from ?? null, p?.to ?? null, p?.to ?? null]) })),
   'expenses:list': R('expenses.manage', ({ db }, p) => ({ rows: B.listExpenses(db, ...rng(p)), accounts: all(db, "SELECT code, name FROM accounts WHERE type='EXPENSE' AND is_active=1 ORDER BY code") })),
   'expenses:create': W('expenses.manage', ({ db }, p, c) => B.createExpense(db, c, p)),
+  'expenses:update': W('expenses.manage', ({ db }, p, c) => B.updateExpense(db, c, num(p?.id), p?.data)),
   'expenses:reverse': W('transactions.reverse', ({ db }, p, c) => B.reverseExpense(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
   'expenses:addAccount': W('expenses.manage', ({ db }, p, c) => A.addExpenseAccount(db, c, str(p?.name, 'Name is required'))),
   'banks:list': R('', ({ db }) => B.listBankAccounts(db)),
@@ -125,12 +126,14 @@ export const registry: Record<string, Entry> = {
   'production:create': W('production.manage', ({ db }, p, c) => M.createProduction(db, c, p)),
   'production:list': R('production.manage', ({ db }, p) => M.listProductions(db, ...rng(p))),
   'production:get': R('production.manage', ({ db }, p) => M.getProduction(db, num(p?.id))),
+  'production:update': W('production.manage', ({ db }, p, c) => M.updateProduction(db, c, num(p?.id), p?.data)),
   'production:reverse': W('transactions.reverse', ({ db }, p, c) => M.reverseProduction(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
 
   // --- sales ---
   'sales:list': R('sales.manage', ({ db }, p) => S.listSales(db, ...rng(p), p?.customerId)),
   'sales:get': R('sales.manage', ({ db }, p) => S.getSale(db, num(p?.id))),
   'sales:create': W('sales.manage', ({ db }, p, c) => S.createSale(db, c, p)),
+  'sales:update': W('sales.manage', ({ db }, p, c) => S.updateSale(db, c, num(p?.id), p?.data)),
   'sales:reverse': W('transactions.reverse', ({ db }, p, c) => S.reverseSale(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
   'pos:walkin': W('sales.manage', ({ db }, _p, c) => S.posWalkIn(db, c)),
   'sales:batch': R('sales.manage', ({ db }, p) => S.defaultBatch(db, num(p?.productId))),
@@ -155,6 +158,7 @@ export const registry: Record<string, Entry> = {
   'accounts:daybook': R('accounts.view', ({ db }, p) => A.dayBook(db, d(p).from, d(p).to)),
   'accounts:journal': R('accounts.view', ({ db }, p) => A.journalDetail(db, num(p?.id))),
   'accounts:manualJournal': W('accounts.post', ({ db }, p, c) => A.manualJournal(db, c, p)),
+  'accounts:updateJournal': W('accounts.post', ({ db }, p, c) => A.updateManualJournal(db, c, num(p?.id), p?.data)),
   'accounts:reverseEntry': W('transactions.reverse', ({ db }, p, c) => A.reverseEntry(db, c, num(p?.id), str(p?.reason, 'A reason is required'))),
   'reports:trialBalance': R('reports.view', ({ db }, p) => A.trialBalance(db, p?.asOf ?? today())),
   'reports:profitLoss': R('reports.view', ({ db }, p) => A.profitAndLoss(db, d(p).from, d(p).to)),

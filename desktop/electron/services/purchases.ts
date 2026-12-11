@@ -27,11 +27,11 @@ function prepare(db: Db, p: PIn) {
   return { lines, subtotal, total };
 }
 /** Writes the lines, the stock-in and the journal of a purchase (used by create and by edit). */
-function postBody(db: Db, ctx: Ctx, id: number, no: string, p: PIn, date: string, lines: ReturnType<typeof prepare>['lines'], total: number): void {
+function postBody(db: Db, ctx: Ctx, id: number, no: string, p: PIn, date: string, lines: ReturnType<typeof prepare>['lines'], total: number, stock = true): void {
   const wh = warehouseId(db, 'ASSEMBLY');
   for (const l of lines) {
     run(db, 'INSERT INTO purchase_items(invoice_id,item_id,qty,rate,amount,freight_alloc) VALUES (?,?,?,?,?,?)', id, l.itemId, l.qty, l.rate, l.amount, l.alloc);
-    stockIn(db, { date, wh, item: l.itemId, qty: l.qty, unitCost: (l.amount + l.alloc) / l.qty, refType: 'PURCHASE', refId: id });
+    if (stock) stockIn(db, { date, wh, item: l.itemId, qty: l.qty, unitCost: (l.amount + l.alloc) / l.qty, refType: 'PURCHASE', refId: id });
   }
   const party = { type: 'SUPPLIER' as const, id: p.supplierId };
   const j = postJournal(db, ctx, { date, description: `Purchase ${no}`, refType: 'PURCHASE', refId: id, lines: [
@@ -52,11 +52,22 @@ export function createPurchase(db: Db, ctx: Ctx, input: unknown): number {
   return id;
 }
 
+/** Turns the low-level "insufficient stock" into a message the user can act on (the material was already used or sold). */
+function usedGuard<T>(db: Db, no: string, itemId: number, fn: () => T): T {
+  try { return fn(); } catch (e: any) {
+    if (e?.code === 'INSUFFICIENT_STOCK' || /INSUFFICIENT_STOCK/.test(String(e?.message))) {
+      const n = one<{ name: string }>(db, 'SELECT name FROM items WHERE id=?', itemId)?.name ?? 'this material';
+      throw new AppError('MATERIAL_USED', `${n} from ${no} has already been used in production (or moved). Only what is still in stock can be taken back. Raise the quantity instead, or reverse the production run that used it first.`);
+    }
+    throw e;
+  }
+}
+
 /** Takes a posted purchase back out of stock and books (shared by reverse and edit). */
 function unpost(db: Db, ctx: Ctx, p: any, reason: string, date: string): number {
   const wh = warehouseId(db, 'ASSEMBLY'); let removed = 0;
   for (const l of all<any>(db, 'SELECT * FROM purchase_items WHERE invoice_id=?', p.id)) {
-    const c = stockOut(db, { date, wh, item: l.item_id, qty: l.qty, refType: 'REVERSAL', refId: p.id, note: `Reversal of ${p.invoice_no}` });
+    const c = usedGuard(db, p.invoice_no, l.item_id, () => stockOut(db, { date, wh, item: l.item_id, qty: l.qty, refType: 'REVERSAL', refId: p.id, note: `Reversal of ${p.invoice_no}` }));
     removed += Math.round(l.qty * c);
   }
   const jr = reverseJournal(db, ctx, p.journal_entry_id, date, reason);
@@ -77,13 +88,36 @@ export function updatePurchase(db: Db, ctx: Ctx, id: number, input: unknown): nu
   const date = p.date ?? old.invoice_date;
   const { lines, subtotal, total } = prepare(db, p);
   if (p.paid + later > total) throw new AppError('OVERPAID', `Payments already made against this invoice (PKR ${((p.paid + later) / 100).toLocaleString('en-PK')}) are more than the new total. Lower the "Paid now", or reverse a payment first.`);
-  unpost(db, ctx, old, `Edited ${old.invoice_no}`, today());
+  // What this invoice put into stock before (qty and landed value per item) versus what it should have put in.
+  const was = new Map<number, { q: number; a: number }>(), now = new Map<number, { q: number; a: number }>();
+  for (const l of all<any>(db, 'SELECT * FROM purchase_items WHERE invoice_id=?', id)) { const c = was.get(l.item_id) ?? { q: 0, a: 0 }; c.q += l.qty; c.a += l.amount + (l.freight_alloc ?? 0); was.set(l.item_id, c); }
+  for (const l of lines) { const c = now.get(l.itemId) ?? { q: 0, a: 0 }; c.q += l.qty; c.a += l.amount + l.alloc; now.set(l.itemId, c); }
+  const wh = warehouseId(db, 'ASSEMBLY'); let stockDelta = 0;
+  for (const item of new Set([...was.keys(), ...now.keys()])) {
+    const o = was.get(item) ?? { q: 0, a: 0 }, n = now.get(item) ?? { q: 0, a: 0 }, d = Math.round((n.q - o.q) * 1000) / 1000, dV = n.a - o.a;
+    const cur = () => one<{ qty: number; avg_cost: number }>(db, 'SELECT qty, avg_cost FROM stock_cost WHERE warehouse_id=? AND item_id=?', wh, item) ?? { qty: 0, avg_cost: 0 };
+    const c0 = cur(), v0 = c0.qty * c0.avg_cost;
+    if (d > 0) stockIn(db, { date, wh, item, qty: d, unitCost: n.q > 0 ? n.a / n.q : 0, refType: 'PURCHASE', refId: id });
+    else if (d < 0) usedGuard(db, old.invoice_no, item, () => stockOut(db, { date, wh, item, qty: -d, refType: 'REVERSAL', refId: id, note: `Reversal of ${old.invoice_no}` }));
+    // A price/freight correction re-values what is still on hand (out and in at the corrected cost), so average cost follows the invoice.
+    const c1 = cur(), target = Math.max(0, v0 + dV);
+    if (c1.qty > 0.0005 && Math.abs(target - c1.qty * c1.avg_cost) > 0.5) {
+      const note = `Revaluation of ${old.invoice_no}`, q = c1.qty;
+      stockOut(db, { date, wh, item, qty: q, refType: 'ADJUSTMENT', refId: id, note });
+      stockIn(db, { date, wh, item, qty: q, unitCost: target / q, refType: 'ADJUSTMENT', refId: id, note });
+    }
+    const c2 = cur(); stockDelta += c2.qty * c2.avg_cost - v0;
+  }
+  const jr = reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.invoice_no}`);
   run(db, 'DELETE FROM purchase_items WHERE invoice_id=?', id);
   run(db, 'UPDATE purchase_invoices SET supplier_invoice_ref=?, supplier_id=?, invoice_date=?, subtotal=?, freight=?, total=?, paid_amount=?, payment_method=?, bank_account_id=?, payment_status=?, notes=? WHERE id=?',
     p.supplierRef ?? null, p.supplierId, date, subtotal, p.freight, total, p.paid + later, p.paid > 0 ? p.method : old.payment_method === 'CREDIT' ? 'CREDIT' : old.payment_method, p.bankAccountId ?? null, status(p.paid + later, total), p.notes ?? null, id);
-  postBody(db, ctx, id, old.invoice_no, p, date, lines, total);
+  postBody(db, ctx, id, old.invoice_no, p, date, lines, total, false);
+  // Books moved by (new total - old total); stock moved by stockDelta. Any rounding / fully-consumed difference is booked visibly, never hidden.
+  const diff = Math.round((total - old.total) - stockDelta);
+  if (diff !== 0) postJournal(db, ctx, { date: today(), description: `Cost variance on edit of ${old.invoice_no}`, refType: 'PURCHASE', refId: id, lines: [{ account: '5300', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }, { account: '1200', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }] });
   if (old.supplier_id !== p.supplierId) run(db, 'UPDATE payments SET supplier_id=? WHERE purchase_invoice_id=?', p.supplierId, id);
-  audit(db, ctx, 'purchase.edit', 'purchase_invoices', id, { no: old.invoice_no, before: old.total, after: total });
+  audit(db, ctx, 'purchase.edit', 'purchase_invoices', id, { no: old.invoice_no, before: old.total, after: total, journal: jr });
   return id;
 }
 
@@ -193,6 +227,19 @@ export function createExpense(db: Db, ctx: Ctx, input: unknown): number {
   const j = postJournal(db, ctx, { date, description: `Expense ${no}${e.description ? ' - ' + e.description : ''}`, refType: 'EXPENSE', refId: id, lines: [{ account: acc.id, debit: e.amount }, { account: cashAccount(db, e.method, e.bankAccountId), credit: e.amount }] });
   run(db, 'UPDATE expenses SET journal_entry_id=? WHERE id=?', j, id);
   audit(db, ctx, 'expense.create', 'expenses', id, { no, amount: e.amount });
+  return id;
+}
+/** Correct an expense (account, amount, date, cash/bank, description) under the SAME expense number: the old entry is cancelled, the new one posted. */
+export function updateExpense(db: Db, ctx: Ctx, id: number, input: unknown): number {
+  const e = ExpenseIn.parse(input), old = one<any>(db, 'SELECT * FROM expenses WHERE id=?', id), date = e.date ?? old?.expense_date ?? today();
+  if (!old || old.status !== 'POSTED') throw new AppError('NOT_EDITABLE', 'Only a posted expense can be edited');
+  const acc = one<any>(db, "SELECT id, type FROM accounts WHERE code=? AND is_active=1", e.accountCode);
+  if (!acc || acc.type !== 'EXPENSE') throw new AppError('BAD_ACCOUNT', 'Choose an expense account');
+  reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.expense_no}`);
+  run(db, 'UPDATE expenses SET expense_date=?, account_id=?, amount=?, payment_method=?, bank_account_id=?, description=? WHERE id=?', date, acc.id, e.amount, e.method, e.bankAccountId ?? null, e.description ?? null, id);
+  const j = postJournal(db, ctx, { date, description: `Expense ${old.expense_no}${e.description ? ' - ' + e.description : ''}`, refType: 'EXPENSE', refId: id, lines: [{ account: acc.id, debit: e.amount }, { account: cashAccount(db, e.method, e.bankAccountId), credit: e.amount }] });
+  run(db, 'UPDATE expenses SET journal_entry_id=? WHERE id=?', j, id);
+  audit(db, ctx, 'expense.edit', 'expenses', id, { no: old.expense_no, before: old.amount, after: e.amount });
   return id;
 }
 export function reverseExpense(db: Db, ctx: Ctx, id: number, reason: string, date = today()): void {

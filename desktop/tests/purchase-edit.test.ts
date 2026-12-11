@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
 import { openDb, migrate, tx } from '../electron/db/database';
-import { SYSTEM, one } from '../electron/services/core';
+import { SYSTEM, one, stockOut, warehouseId, postJournal } from '../electron/services/core';
 import * as B from '../electron/services/purchases';
 import * as MT from '../electron/services/maintenance';
 import { saveParty } from '../electron/services/parties';
@@ -73,5 +73,32 @@ describe('purchase edit', () => {
     expect(B.listBankAccounts(db).find((b: any) => b.id === bank)!.balance).toBe(446000);
     expect(() => tx(db, () => B.updateBankAccount(db, SYSTEM, bank, { name: 'HBL Main', openingBalance: -1 }))).toThrow(/negative/);
     expect(trialBalance(db).balanced).toBe(true); expect(runAudit(db).failed).toBe(0);
+  });
+});
+
+describe('purchase edit after the material was used', () => {
+  const useStock = (db: any, qty: number) => { // simulate production consuming raw stock at the average cost
+    const c = stockOut(db, { date: '2026-12-02', wh: warehouseId(db, 'ASSEMBLY'), item: 1, qty, refType: 'PRODUCTION_CONSUME', refId: 99 });
+    postJournal(db, SYSTEM, { date: '2026-12-02', description: 'use', lines: [{ account: '5300', debit: Math.round(qty * c) }, { account: '1200', credit: Math.round(qty * c) }] });
+  };
+  it('a price correction works even when part of the stock is already used, and the audit stays green', () => {
+    const { db, sup } = setup(); const id = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 10, 1000, { paid: 10000, method: 'CASH' })));
+    tx(db, () => useStock(db, 8));
+    tx(db, () => B.updatePurchase(db, SYSTEM, id, mkp(sup, 10, 1200, { paid: 10000, method: 'CASH' })));
+    expect(inv(db, id).total).toBe(12000); expect(stock(db)).toBe(2);
+    expect(trialBalance(db).balanced).toBe(true);
+    const bad = runAudit(db).checks.filter((c: any) => !c.ok); expect(bad.map((c: any) => c.id + ':' + c.rows.join('|'))).toEqual([]);
+  });
+  it('lowering the quantity below what was used gives a clear message and changes nothing', () => {
+    const { db, sup } = setup(); const id = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 10, 1000)));
+    tx(db, () => useStock(db, 8));
+    expect(() => tx(db, () => B.updatePurchase(db, SYSTEM, id, mkp(sup, 5, 1000)))).toThrow(/already been used/);
+    expect(inv(db, id).total).toBe(10000); expect(stock(db)).toBe(2);
+  });
+  it('a fully paid invoice can be edited and stays consistent', () => {
+    const { db, sup } = setup(); const id = tx(db, () => B.createPurchase(db, SYSTEM, mkp(sup, 10, 1000, { paid: 10000, method: 'CASH' })));
+    tx(db, () => B.updatePurchase(db, SYSTEM, id, mkp(sup, 12, 1000, { paid: 12000, method: 'CASH' })));
+    expect(inv(db, id)).toMatchObject({ total: 12000, payment_status: 'PAID' }); expect(stock(db)).toBe(12);
+    expect(runAudit(db).failed).toBe(0);
   });
 });

@@ -74,3 +74,15 @@ export function reverseProduction(db: Db, ctx: Ctx, id: number, reason: string, 
   run(db, "UPDATE production_orders SET status='REVERSED' WHERE id=?", id);
   audit(db, ctx, 'production.reverse', 'production_orders', id, { reason });
 }
+
+/**
+ * Edit a production run (product, quantity, date, costs, actual material used). The run is only editable while all its bulbs are still in the Trade warehouse.
+ * The old run is cancelled and kept as history, and the corrected run is created in the same step ("Correction of PO-...").
+ */
+export function updateProduction(db: Db, ctx: Ctx, id: number, input: unknown): number {
+  const o = one<any>(db, 'SELECT * FROM production_orders WHERE id=?', id);
+  if (!o || o.status !== 'COMPLETED') throw new AppError('NOT_EDITABLE', 'Only a completed run can be edited');
+  reverseProduction(db, ctx, id, `Edited ${o.order_no}`);
+  const nid = createProduction(db, ctx, { ...(input as object), notes: `Correction of ${o.order_no}${(input as any)?.notes ? ' - ' + (input as any).notes : ''}`.slice(0, 300) });
+  audit(db, ctx, 'production.edit', 'production_orders', id, { replacedBy: nid }); return nid;
+}

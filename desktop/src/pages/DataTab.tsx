@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GUIDE, type GuideSection } from '@/lib/guide-data';
 import { CalendarCheck, Database, FlaskConical, Trash2 } from 'lucide-react';
 import { Btn, Field, Inp, Modal, Tabs, Table, Stat, useAct, useQuery, iso, rs } from '@/components/kit';
 import { longDate } from '@/lib/format';
@@ -49,8 +50,21 @@ export function ResetTab() {
 
 /** User guide (English / Urdu) and the support chat shortcut. */
 export function GuideTab() {
-  const { act } = useAct(); const urdu = { fontFamily: "'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif" };
-  return <div className="space-y-5 max-w-3xl"><div className="card p-5"><div className="font-bold mb-1">User guide</div><p className="text-sm text-muted mb-3">Every screen explained step by step, in English and in Urdu (Jameel Noori Nastaleeq).</p>
-    <div className="flex gap-3"><Btn kind="primary" onClick={() => void act('help:open', { lang: 'en' })}>Open English guide</Btn><Btn kind="primary" style={urdu} onClick={() => void act('help:open', { lang: 'ur' })}>اردو گائیڈ کھولیں</Btn></div></div>
+  const { act } = useAct(); const urdu = { fontFamily: "'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif", lineHeight: 2.1 };
+  const [q, setQ] = useState(''), [open, setOpen] = useState<string | null>('start'); const t = q.trim().toLowerCase();
+  const hit = (s: GuideSection) => !t || JSON.stringify(s).toLowerCase().includes(t);
+  const list = GUIDE.sections.filter(hit);
+  return <div className="space-y-5 max-w-5xl">
+    <div className="card p-5"><div className="font-bold mb-1">User guide · یوزر گائیڈ</div><p className="text-sm text-muted mb-3">The whole guide is written below in English and Urdu — it opens here even without a PDF reader. The illustrated PDF (screenshots with numbered arrows) can be opened too.</p>
+      <div className="flex flex-wrap gap-3"><Btn kind="primary" onClick={() => void act('help:open', { lang: 'full' })}>Open illustrated PDF (English + اردو)</Btn><Btn onClick={() => void act('help:open', { lang: 'en' })}>Short guide · English</Btn><Btn style={urdu} onClick={() => void act('help:open', { lang: 'ur' })}>مختصر گائیڈ · اردو</Btn></div></div>
+    <div className="card p-3"><input className="inp w-full" placeholder="Search the guide… / گائیڈ میں تلاش کریں" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+    {list.map((s) => { const o = t ? true : open === s.id; return <div key={s.id} className="card">
+      <button className="w-full flex justify-between items-center px-5 py-3 font-bold text-left" onClick={() => setOpen(o && !t ? null : s.id)}><span>{s.t[0]}</span><span style={urdu} dir="rtl">{s.t[1]}</span></button>
+      {o && <div className="px-5 pb-5 space-y-3 text-sm">
+        <div className="grid grid-cols-2 gap-6 bg-violet-50 rounded-lg p-3"><div>{s.intro[0]}</div><div dir="rtl" style={urdu}>{s.intro[1]}</div></div>
+        {s.figs.map((f, i) => <div key={i}><div className="font-semibold text-violet-800 mb-1 flex justify-between"><span>{f.cap[0]}</span><span dir="rtl" style={urdu}>{f.cap[1]}</span></div>
+          {f.items.map((it, k) => <div key={k} className="grid grid-cols-2 gap-6 py-1 border-b border-gray-100"><div><b className="text-red-600 mr-1">{f.plain ? '•' : k + 1 + '.'}</b>{it[0]}</div><div dir="rtl" style={urdu}><b className="text-red-600 ml-1">{f.plain ? '•' : k + 1 + '.'}</b>{it[1]}</div></div>)}</div>)}
+        {s.more.map((m, k) => <div key={k} className="grid grid-cols-2 gap-6 border-l-4 border-violet-400 bg-gray-50 p-2"><div>{m[0]}</div><div dir="rtl" style={urdu}>{m[1]}</div></div>)}</div>}</div>; })}
+    {!t && <div className="card p-5 space-y-3">{GUIDE.rules.map((r, i) => <div key={i}><div className="font-bold flex justify-between"><span>{r[0]}</span><span dir="rtl" style={urdu}>{r[1]}</span></div><div className="grid grid-cols-2 gap-6 text-sm"><ul className="list-disc pl-5">{r[2].map((x, k) => <li key={k}>{x}</li>)}</ul><ul dir="rtl" style={urdu} className="list-disc pr-5">{r[3].map((x, k) => <li key={k}>{x}</li>)}</ul></div></div>)}</div>}
     <div className="card p-5"><div className="font-bold mb-1">Support</div><p className="text-sm text-muted mb-3">Chat with Digital Target. Your messages reach the Digital Target admin panel and replies come back here.</p><a href="#/support"><Btn kind="primary">Open Support chat</Btn></a></div></div>;
 }

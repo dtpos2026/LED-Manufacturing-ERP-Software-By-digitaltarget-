@@ -32,7 +32,7 @@ export function createSale(db: Db, ctx: Ctx, input: unknown): number {
     const d = defaultBatch(db, l.productId), batch = l.batchNo ?? d.batch_no, expiry = l.expiry ?? d.expiry;
     const cost = stockOut(db, { date, wh, item: l.productId, qty: l.qty, refType: 'SALE', refId: id, batch });
     cogs += Math.round(l.qty * cost);
-    run(db, 'INSERT INTO sales_items(invoice_id,product_item_id,qty,rate,discount,amount,unit_cost,batch_no,printed_expiry_date) VALUES (?,?,?,?,?,?,?,?,?)', id, l.productId, l.qty, l.rate, l.discount, Math.round(l.qty * l.rate) - l.discount, Math.round(cost), batch, expiry);
+    run(db, 'INSERT INTO sales_items(invoice_id,product_item_id,qty,rate,discount,amount,unit_cost,batch_no,printed_expiry_date) VALUES (?,?,?,?,?,?,?,?,?)', id, l.productId, l.qty, l.rate, l.discount, Math.round(l.qty * l.rate) - l.discount, cost, batch, expiry);
   }
   const party = { type: 'CUSTOMER' as const, id: s.customerId };
   const j = postJournal(db, ctx, { date, description: `Sale ${no}`, refType: 'SALE', refId: id, lines: [
@@ -49,7 +49,46 @@ export function getSale(db: Db, id: number) {
   const h = one<any>(db, 'SELECT s.*, c.name customer_name, c.phone customer_phone, c.address customer_address FROM sales_invoices s JOIN customers c ON c.id=s.customer_id WHERE s.id=?', id);
   if (!h) return null;
   const lines = all<any>(db, 'SELECT l.*, i.name, i.sku, i.unit, (SELECT COALESCE(SUM(r.qty),0) FROM sales_return_items r JOIN sales_returns sr ON sr.id=r.return_id WHERE sr.original_invoice_id=l.invoice_id AND r.product_item_id=l.product_item_id AND sr.approval_status<>\'REJECTED\') returned_qty FROM sales_items l JOIN items i ON i.id=l.product_item_id WHERE l.invoice_id=?', id);
-  return { ...h, lines, company: one(db, 'SELECT * FROM company_settings WHERE id=1') };
+  const later = one<{ v: number }>(db, "SELECT COALESCE(SUM(amount),0) v FROM receipts WHERE sales_invoice_id=? AND status='POSTED'", id)!.v;
+  return { ...h, later_paid: later, lines, company: one(db, 'SELECT * FROM company_settings WHERE id=1') };
+}
+
+/**
+ * Edit a posted sale (customer, date, products, qty, rate, discount, received amount) under the SAME invoice number.
+ * Stock of the old lines returns at its recorded cost, the old entry is cancelled, and the corrected lines are sold and posted. Receipts recorded later are kept.
+ */
+export function updateSale(db: Db, ctx: Ctx, id: number, input: unknown): number {
+  const s = SaleIn.parse(input), old = one<any>(db, 'SELECT * FROM sales_invoices WHERE id=?', id);
+  if (!old || old.status !== 'POSTED') throw new AppError('NOT_EDITABLE', 'Only a posted invoice can be edited');
+  if (one(db, "SELECT 1 FROM sales_returns WHERE original_invoice_id=? AND approval_status<>'REJECTED'", id)) throw new AppError('HAS_RETURNS', 'This invoice has returns, so it cannot be edited. Reverse the return first.');
+  if (!one(db, 'SELECT 1 FROM customers WHERE id=? AND is_active=1', s.customerId)) throw new AppError('NO_CUSTOMER', 'Select a valid customer');
+  const later = one<{ v: number }>(db, "SELECT COALESCE(SUM(amount),0) v FROM receipts WHERE sales_invoice_id=? AND status='POSTED'", id)!.v, date = s.date ?? old.invoice_date;
+  const subtotal = s.lines.reduce((t, l) => t + Math.round(l.qty * l.rate) - l.discount, 0), total = subtotal - s.discount;
+  if (s.lines.some((l) => Math.round(l.qty * l.rate) < l.discount) || total < 0) throw new AppError('DISCOUNT', 'Discount cannot exceed the amount');
+  if (s.paid + later > total) throw new AppError('OVERPAID', `Payments already received (PKR ${((s.paid + later) / 100).toLocaleString('en-PK')}) are more than the new total. Lower "Received now", or reverse a receipt first.`);
+  if (s.paid > 0 && s.method === 'CREDIT') throw new AppError('METHOD', 'Choose Cash or Bank for the paid amount');
+  const wh = warehouseId(db, 'TRADE');
+  for (const l of all<any>(db, 'SELECT * FROM sales_items WHERE invoice_id=?', id)) stockIn(db, { date, wh, item: l.product_item_id, qty: l.qty, unitCost: l.unit_cost, refType: 'REVERSAL', refId: id, batch: l.batch_no, note: `Reversal of ${old.invoice_no}` });
+  reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.invoice_no}`);
+  run(db, 'DELETE FROM sales_items WHERE invoice_id=?', id);
+  let cogs = 0;
+  for (const l of s.lines) {
+    if (!one(db, 'SELECT 1 FROM products WHERE item_id=?', l.productId)) throw new AppError('BAD_ITEM', 'Only finished products can be sold');
+    const d = defaultBatch(db, l.productId), batch = l.batchNo ?? d.batch_no, expiry = l.expiry ?? d.expiry;
+    const cost = stockOut(db, { date, wh, item: l.productId, qty: l.qty, refType: 'SALE', refId: id, batch });
+    cogs += Math.round(l.qty * cost);
+    run(db, 'INSERT INTO sales_items(invoice_id,product_item_id,qty,rate,discount,amount,unit_cost,batch_no,printed_expiry_date) VALUES (?,?,?,?,?,?,?,?,?)', id, l.productId, l.qty, l.rate, l.discount, Math.round(l.qty * l.rate) - l.discount, cost, batch, expiry);
+  }
+  const party = { type: 'CUSTOMER' as const, id: s.customerId };
+  const j = postJournal(db, ctx, { date, description: `Sale ${old.invoice_no}`, refType: 'SALE', refId: id, lines: [
+    { account: '1100', debit: total, party }, { account: '4000', credit: total },
+    ...(s.paid > 0 ? [{ account: cashAccount(db, s.method as 'CASH' | 'BANK', s.bankAccountId), debit: s.paid }, { account: '1100', credit: s.paid, party }] : []),
+    { account: '5000', debit: cogs }, { account: '1210', credit: cogs }] });
+  run(db, 'UPDATE sales_invoices SET customer_id=?, invoice_date=?, subtotal=?, discount=?, total=?, paid_amount=?, payment_method=?, bank_account_id=?, payment_status=?, notes=?, cogs=?, journal_entry_id=? WHERE id=?',
+    s.customerId, date, subtotal, s.discount, total, s.paid + later, s.paid > 0 ? s.method : old.payment_method === 'CREDIT' ? 'CREDIT' : old.payment_method, s.bankAccountId ?? null, status(s.paid + later, total), s.notes ?? null, cogs, j, id);
+  if (old.customer_id !== s.customerId) run(db, 'UPDATE receipts SET customer_id=? WHERE sales_invoice_id=?', s.customerId, id);
+  audit(db, ctx, 'sale.edit', 'sales_invoices', id, { no: old.invoice_no, before: old.total, after: total });
+  return id;
 }
 
 export function reverseSale(db: Db, ctx: Ctx, id: number, reason: string, date = today()): void {

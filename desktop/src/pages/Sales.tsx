@@ -32,31 +32,36 @@ export default function Sales() {
   </>);
 }
 
-function SaleForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: number) => void }) {
+function SaleForm({ edit, onClose, onSaved }: { edit?: any; onClose: () => void; onSaved: (id: number) => void }) {
   const showW = useShowWarranty();
   const custs = useQuery<{ id: number; name: string; balance: number }[]>('customers:list'), prods = useQuery<Prod[]>('items:list', { type: 'FINISHED' }), banks = useQuery<Bank[]>('banks:list'); const { act, busy } = useAct();
-  const [f, setF] = useState({ customerId: 0, date: iso(), discount: '', paid: '', method: 'CASH', bankId: 0, notes: '' });
-  const [L, setL] = useState([{ productId: 0, qty: '', rate: '', batch: '', expiry: '' }]);
+  const p2 = (n: number) => (n ? String(n / 100) : '');
+  const [f, setF] = useState(edit ? { customerId: edit.customer_id, date: edit.invoice_date, discount: p2(edit.discount), paid: p2(edit.paid_amount - (edit.later_paid ?? 0)), method: edit.payment_method === 'BANK' ? 'BANK' : 'CASH', bankId: edit.bank_account_id ?? 0, notes: edit.notes ?? '' } : { customerId: 0, date: iso(), discount: '', paid: '', method: 'CASH', bankId: 0, notes: '' });
+  type SL = { productId: number; qty: string; rate: string; batch: string; expiry: string };
+  const [L, setL] = useState<SL[]>(edit ? edit.lines.map((l: any) => ({ productId: l.product_item_id, qty: String(l.qty), rate: p2(l.rate), batch: l.batch_no ?? '', expiry: l.printed_expiry_date ?? '' })) : [{ productId: 0, qty: '', rate: '', batch: '', expiry: '' }]);
+  const own = (id: number) => (edit ? edit.lines.filter((l: any) => l.product_item_id === id).reduce((s: number, l: any) => s + l.qty, 0) : 0);   // this invoice's own pieces are available again while editing
   const amt = (l: (typeof L)[0]) => Math.round(Number(l.qty || 0) * toPaisa(l.rate)), sub = L.reduce((s, l) => s + amt(l), 0), total = sub - toPaisa(f.discount);
   const set = (i: number, p: Partial<(typeof L)[0]>) => setL(L.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const pick = async (i: number, id: number) => {
     const pr = prods.data?.find((x) => x.id === id); set(i, { productId: id, rate: pr?.default_sale_price ? String(pr.default_sale_price / 100) : L[i].rate });
-    if (id) { const b = await call<{ batch_no?: string; expiry?: string }>('sales:batch', { productId: id }).catch(() => ({})) as { batch_no?: string; expiry?: string }; setL((cur) => cur.map((l, k) => (k === i ? { ...l, productId: id, batch: b.batch_no ?? '', expiry: b.expiry ?? '' } : l))); }
+    if (id) { const b = await call<{ batch_no?: string; expiry?: string }>('sales:batch', { productId: id }).catch(() => ({})) as { batch_no?: string; expiry?: string }; setL((cur: SL[]) => cur.map((l: SL, k: number) => (k === i ? { ...l, productId: id, batch: b.batch_no ?? '', expiry: b.expiry ?? '' } : l))); }
   };
   const save = async () => {
     const paid = toPaisa(f.paid);
-    const r = await act<number>('sales:create', { customerId: f.customerId, date: f.date, discount: toPaisa(f.discount), paid, method: paid > 0 ? f.method : 'CREDIT', bankAccountId: f.method === 'BANK' && f.bankId ? f.bankId : null, notes: f.notes || undefined,
-      lines: L.map((l) => ({ productId: l.productId, qty: Number(l.qty), rate: toPaisa(l.rate), batchNo: l.batch || null, expiry: l.expiry || null })) }, 'Invoice created');
-    if (r !== undefined) onSaved(r);
+    const data = { customerId: f.customerId, date: f.date, discount: toPaisa(f.discount), paid, method: paid > 0 ? f.method : 'CREDIT', bankAccountId: f.method === 'BANK' && f.bankId ? f.bankId : null, notes: f.notes || undefined,
+      lines: L.map((l) => ({ productId: l.productId, qty: Number(l.qty), rate: toPaisa(l.rate), batchNo: l.batch || null, expiry: l.expiry || null })) };
+    const r = edit ? await act<number>('sales:update', { id: edit.id, data }, 'Invoice corrected') : await act<number>('sales:create', data, 'Invoice created');
+    if (r !== undefined) onSaved(edit ? edit.id : r);
   };
-  const bad = L.some((l) => l.productId && prods.data && Number(l.qty) > (prods.data.find((p) => p.id === l.productId)?.qty ?? 0));
+  const bad = L.some((l) => l.productId && prods.data && Number(l.qty) > (prods.data.find((p) => p.id === l.productId)?.qty ?? 0) + own(l.productId));
   const ok = f.customerId && L.every((l) => l.productId && Number(l.qty) > 0) && total >= 0 && !bad;
-  return <Modal wide title="New sales invoice" onClose={onClose} footer={<><div className="mr-auto self-center text-sm">Total <b className="text-lg">PKR {rs(total)}</b> · Due <b>PKR {rs(total - toPaisa(f.paid))}</b></div><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !ok} onClick={save}>Create invoice</Btn></>}>
+  return <Modal wide title={edit ? `Edit invoice ${edit.invoice_no}` : 'New sales invoice'} onClose={onClose} footer={<><div className="mr-auto self-center text-sm">Total <b className="text-lg">PKR {rs(total)}</b> · Due <b>PKR {rs(total - toPaisa(f.paid) - (edit?.later_paid ?? 0))}</b></div><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || !ok} onClick={save}>{edit ? 'Save changes' : 'Create invoice'}</Btn></>}>
+    {edit && <p className="text-sm mb-3 p-2 rounded bg-amber-50 text-amber-900">Same invoice number is kept. Stock and accounts are corrected automatically.{(edit.later_paid ?? 0) > 0 && <> Payments received later (PKR {rs(edit.later_paid)}) stay as they are.</>}</p>}
     <div className="grid grid-cols-4 gap-4 mb-4"><Field label="Customer" className="col-span-2"><Sel value={f.customerId || ''} onChange={(e) => setF({ ...f, customerId: Number(e.target.value) })}><option value="">Select customer…</option>{custs.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Sel></Field><Field label="Date"><Inp type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
       <Field label="Previous balance"><Inp readOnly disabled value={rs(custs.data?.find((c) => c.id === f.customerId)?.balance ?? 0)} /></Field></div>
     <table className={`tbl mb-2 ${showW ? '' : 'hide-w'}`}><thead><tr><th>Product</th><th className="r" style={{ width: 100 }}>Qty</th><th className="r" style={{ width: 130 }}>Rate (PKR)</th><th className="wcol" style={{ width: 120 }}>Batch</th><th className="wcol" style={{ width: 150 }}>Printed expiry</th><th className="r" style={{ width: 120 }}>Amount</th><th style={{ width: 44 }} /></tr></thead>
       <tbody>{L.map((l, i) => { const pr = prods.data?.find((p) => p.id === l.productId); return <tr key={i}><td><Sel value={l.productId || ''} onChange={(e) => void pick(i, Number(e.target.value))}><option value="">Select…</option>{prods.data?.map((p) => <option key={p.id} value={p.id}>{p.name} — {qty(p.qty)} in stock</option>)}</Sel></td>
-        <td><Inp type="number" min={0} step="any" value={l.qty} style={Number(l.qty) > (pr?.qty ?? Infinity) ? { borderColor: '#DC2626' } : undefined} onChange={(e) => set(i, { qty: e.target.value })} /></td><td><Inp type="number" min={0} step="0.01" value={l.rate} onChange={(e) => set(i, { rate: e.target.value })} /></td>
+        <td><Inp type="number" min={0} step="any" value={l.qty} style={Number(l.qty) > (pr ? pr.qty + own(l.productId) : Infinity) ? { borderColor: '#DC2626' } : undefined} onChange={(e) => set(i, { qty: e.target.value })} /></td><td><Inp type="number" min={0} step="0.01" value={l.rate} onChange={(e) => set(i, { rate: e.target.value })} /></td>
         <td className="wcol"><Inp value={l.batch} onChange={(e) => set(i, { batch: e.target.value })} /></td><td className="wcol"><Inp type="date" value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} /></td><td className="r font-semibold">{rs(amt(l))}</td>
         <td>{L.length > 1 && <Btn sm aria-label="Remove" onClick={() => setL(L.filter((_, k) => k !== i))}><Trash2 size={14} /></Btn>}</td></tr>; })}</tbody></table>
     <Btn sm onClick={() => setL([...L, { productId: 0, qty: '', rate: '', batch: '', expiry: '' }])}><Plus size={14} />Add line</Btn>
@@ -70,9 +75,9 @@ function SaleForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: num
 /** Printable invoice. Terms printed are the snapshot saved with the invoice, so later edits never change old invoices. */
 function InvoiceView({ id, onClose }: { id: number; onClose: () => void }) {
   const showW = useShowWarranty();
-  const q = useQuery<any>('sales:get', { id }); const { act } = useAct(); const { can } = useAuth(); const { theme } = useTheme(); const [rev, setRev] = useState(false); const s = q.data;
+  const q = useQuery<any>('sales:get', { id }); const { act } = useAct(); const { can } = useAuth(); const { theme } = useTheme(); const [rev, setRev] = useState(false), [ed, setEd] = useState(false); const s = q.data;
   const lang = s?.company?.invoice_footer_lang ?? 'both';
-  return <Modal wide title={s ? `Invoice ${s.invoice_no}` : 'Invoice'} onClose={onClose} footer={s && <>{can('transactions.reverse') && <DeleteBtn kind="sale" id={id} onDone={onClose} />}{s.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse invoice</Btn>}<Btn onClick={() => void openWhatsApp(s.customer_phone, `Dear ${s.customer_name}, invoice ${s.invoice_no} dated ${longDate(s.invoice_date)}: total Rs ${rs(s.total)}, balance Rs ${rs(s.total - s.paid_amount)}. Thank you - ${s.company?.name}`)}><MessageCircle size={16} />WhatsApp</Btn><div className="mr-auto" /><PrintBar name={`Invoice-${s.invoice_no}`} doc={{ kind: 'sale', data: s }} /></>}>
+  return <Modal wide title={s ? `Invoice ${s.invoice_no}` : 'Invoice'} onClose={onClose} footer={s && <>{can('transactions.reverse') && <DeleteBtn kind="sale" id={id} onDone={onClose} />}{s.status === 'POSTED' && can('sales.manage') && <Btn onClick={() => setEd(true)}>Edit</Btn>}{s.status === 'POSTED' && can('transactions.reverse') && <Btn kind="danger" onClick={() => setRev(true)}>Reverse invoice</Btn>}<Btn onClick={() => void openWhatsApp(s.customer_phone, `Dear ${s.customer_name}, invoice ${s.invoice_no} dated ${longDate(s.invoice_date)}: total Rs ${rs(s.total)}, balance Rs ${rs(s.total - s.paid_amount)}. Thank you - ${s.company?.name}`)}><MessageCircle size={16} />WhatsApp</Btn><div className="mr-auto" /><PrintBar name={`Invoice-${s.invoice_no}`} doc={{ kind: 'sale', data: s }} /></>}>
     {s && <div className="print-area bg-white text-black p-8 text-[13px]" style={{ minHeight: 500 }}>
       <div className="flex justify-between items-start border-b-2 pb-4" style={{ borderColor: theme.primary }}>
         <div className="flex items-start gap-4">{s.company?.logo_path && <img src={s.company.logo_path} alt="" className="max-h-20 max-w-[160px] object-contain" />}<div><div className="text-2xl font-black" style={{ color: theme.primary }}>{s.company?.name}</div><div className="text-xs">{s.company?.tagline}</div><div className="text-xs mt-1">{s.company?.address} {s.company?.phone && `· ${s.company.phone}`}</div>{s.company?.ntn && <div className="text-xs">NTN: {s.company.ntn}</div>}{s.company?.email && <div className="text-xs">{s.company.email}</div>}</div></div>
@@ -87,6 +92,7 @@ function InvoiceView({ id, onClose }: { id: number; onClose: () => void }) {
         {lang !== 'en' && s.terms_snapshot_ur && <div dir="rtl" lang="ur" className="whitespace-pre-line mt-2 text-[13px]" style={{ fontFamily: '"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Segoe UI",serif' }}>{s.terms_snapshot_ur}</div>}</div>}
       <div className="mt-8 flex justify-between text-xs"><div className="border-t border-black pt-1 w-40 text-center">Customer signature</div><div className="border-t border-black pt-1 w-40 text-center">Authorised signature</div></div>
       <div className="text-center text-[10px] text-gray-500 mt-4">{theme.footerText}</div></div>}
+    {ed && s && <SaleForm edit={s} onClose={() => setEd(false)} onSaved={() => { setEd(false); q.reload(); }} />}
     {rev && <ReasonDialog danger title="Reverse invoice" confirm="Reverse" onClose={() => setRev(false)} onSubmit={async (reason) => { const r = await act('sales:reverse', { id, reason }, 'Invoice reversed'); setRev(false); if (r !== undefined) onClose(); }} />}</Modal>;
 }
 

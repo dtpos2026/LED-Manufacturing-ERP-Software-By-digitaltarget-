@@ -73,10 +73,24 @@ export function BackupTab() {
     <div className={`card p-5 flex items-center gap-4 ${d?.due ? 'border-amber-400' : ''}`}><Database size={30} className={d?.due ? 'text-amber-500' : 'text-emerald-600'} /><div className="flex-1"><div className="font-bold">{d?.lastBackupAt ? `Last backup: ${longDate(d.lastBackupAt.slice(0, 10))} (${d.daysSince} day${d.daysSince === 1 ? '' : 's'} ago)` : 'No backup has been taken yet'}</div><div className="text-sm text-muted">{d?.due ? 'A backup is due now. Take one before you close the day.' : `Next reminder after ${d?.reminderDays} days.`}</div></div></div>
     <div className="card p-5"><div className="font-bold mb-1">Back up</div><p className="text-sm text-muted mb-3">Saves a complete copy of all your data. Choose your USB drive to keep a copy away from this computer.</p>
       <div className="flex flex-wrap gap-2"><Btn kind="primary" disabled={busy} onClick={() => void run('backup:create')}><Database size={16} />Back up now…</Btn><Btn disabled={busy} onClick={async () => { const f = await call<string | null>('backup:chooseFolder'); if (f) setFolder(f); }}><FolderOpen size={16} />Choose USB / folder</Btn>{folder && <Btn disabled={busy} onClick={() => void run('backup:create', { toFolder: folder })}>Back up to {folder}</Btn>}</div></div>
+    <BackupHealthCard />
     <AutoBackupCard />
     <div className="card p-5"><div className="font-bold mb-1">JSON backup (readable file)</div><p className="text-sm text-muted mb-3">The same data as plain JSON text. Useful to keep, move to another computer, or inspect. It contains users and settings, so keep it safe.</p>
       <div className="flex flex-wrap gap-2"><Btn disabled={busy} onClick={() => void run('backup:exportJson')}><FileJson size={16} />Export JSON…</Btn><Btn kind="danger" disabled={busy} onClick={() => void run('backup:importJson')}><RotateCcw size={16} />Restore from JSON…</Btn></div></div>
     <div className="card p-5"><div className="font-bold mb-1">Restore</div><p className="text-sm text-muted mb-3">Replaces all current data with a backup file. The file is checked first, a safety copy of today’s data is saved, and the software restarts.</p><Btn kind="danger" disabled={busy} onClick={() => void run('backup:restore')}><RotateCcw size={16} />Restore from backup…</Btn></div></div>
+}
+
+function BackupHealthCard() {
+  const q = useQuery<{ enabled: boolean; lastVerifiedAt: string | null; lastAuditFailed: number | null; lastAuditProblems: string[]; unsavedChanges: boolean; lastError: string | null; log: { at: string; reason: string; verified: boolean; auditFailed: number; bytes?: number; error?: string }[] }>('backup:health'); const d = q.data;
+  if (!d) return null;
+  const bad = !!d.lastError || !d.lastVerifiedAt, warn = d.unsavedChanges || (d.lastAuditFailed ?? 0) > 0;
+  const why: Record<string, string> = { daily: 'daily', changes: 'data changed', manual: 'Back up now' };
+  return <div className={`card p-5 ${bad ? 'border-red-400' : warn ? 'border-amber-400' : ''}`}><div className="flex items-center gap-2 font-bold mb-1"><Database size={18} className={bad ? 'text-red-500' : warn ? 'text-amber-500' : 'text-emerald-600'} />Backup health (watched automatically)</div>
+    <p className="text-sm mb-2">{bad ? (d.lastError ? `The last backup FAILED: ${d.lastError}` : 'No verified backup yet — it is created automatically shortly after the software opens.') : d.unsavedChanges ? 'Some changes are not backed up yet. The next automatic backup will include them (checked every 10 minutes).' : 'All your data is backed up and the copy was verified.'}</p>
+    <div className="text-sm text-muted mb-2">{d.lastVerifiedAt ? `Last verified backup: ${new Date(d.lastVerifiedAt).toLocaleString()} · data check at that time: ${d.lastAuditFailed ? d.lastAuditFailed + ' item(s) need attention (see Data accuracy)' : 'all checks passed'}` : ''}</div>
+    {!!d.lastAuditProblems.length && <ul className="text-sm text-amber-700 list-disc pl-5 mb-2">{d.lastAuditProblems.map((p) => <li key={p}>{p}</li>)}</ul>}
+    <p className="text-xs text-muted mb-2">Before each automatic backup the software inspects the data, writes the copy, opens it again to prove it is complete and undamaged, and only then keeps it. A damaged copy never replaces a good one.</p>
+    {!!d.log.length && <details><summary className="text-sm cursor-pointer">History ({d.log.length})</summary><table className="tbl mt-2"><thead><tr><th>When</th><th>Why</th><th>Result</th></tr></thead><tbody>{d.log.map((l, i) => <tr key={i}><td>{new Date(l.at).toLocaleString()}</td><td>{why[l.reason] ?? l.reason}</td><td>{l.verified ? <span className="text-emerald-600">verified{l.auditFailed ? ` · ${l.auditFailed} data issue(s)` : ''}</span> : <span className="text-red-600">failed: {l.error}</span>}</td></tr>)}</tbody></table></details>}</div>;
 }
 
 function AutoBackupCard() {
