@@ -46,7 +46,7 @@ function PL({ d }: { d?: any }) {
   if (!d || !Array.isArray(d.revenue)) return <div className="text-muted">Loading…</div>;   // d can still be the previous report's rows for a moment
   return <div className="card p-6 max-w-2xl"><div className="font-bold mb-1">Revenue</div>{d.revenue.map((r: any) => <Line key={r.code} l={r.name} v={r.amount} />)}<Line b l="Net sales" v={d.netSales} />
     <div className="font-bold mt-4 mb-1">Cost of sales</div>{d.costOfSales.map((r: any) => <Line key={r.code} l={r.name} v={r.amount} />)}<Line b l="Gross profit" v={d.grossProfit} red />
-    <div className="font-bold mt-4 mb-1">Operating expenses</div>{d.expenses.map((r: any) => <Line key={r.code} l={r.name} v={r.amount} />)}<Line b l="Total expenses" v={d.totalExpenses} />
+    <div className="font-bold mt-4 mb-1">Operating expenses</div>{d.expenses.map((r: any) => <Line key={r.code} l={r.name} v={r.amount} />)}{d.absorbed > 0 ? <><Line b l="Expenses booked" v={d.grossExpenses} /><Line l="Less: labour / freight / overhead carried into product cost (stock)" v={-d.absorbed} /><Line b l="Expenses charged to this period" v={d.totalExpenses} /><p className="text-xs text-muted py-1">Production adds labour, freight and overhead to the cost of the bulbs in stock. That part is not a loss yet; it becomes cost of sales when the bulbs are sold. The expenses you actually paid are listed above.</p></> : <Line b l="Total expenses" v={d.totalExpenses} />}
     <div className="mt-3 pt-2 border-t-2 border-ink"><Line b red l="Net profit / (loss)" v={d.netProfit} /></div></div>;
 }
 function BS({ d }: { d?: any }) {

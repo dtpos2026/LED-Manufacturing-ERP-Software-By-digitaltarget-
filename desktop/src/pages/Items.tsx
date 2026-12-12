@@ -80,7 +80,7 @@ function BomEditor({ product, onClose }: { product: Item; onClose: () => void })
       <Inp type="number" min={0} step="any" placeholder="Qty per bulb" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} />
       <Btn sm aria-label="Remove" onClick={() => setLines(L.filter((_, k) => k !== i))}><Trash2 size={14} /></Btn></div>)}
       <Btn sm onClick={() => setLines([...L, { itemId: 0, qty: '' }])}><Plus size={14} />Add component</Btn></div>
-    <div className="grid grid-cols-2 gap-4 mt-5"><Field label="Labour cost per bulb (PKR)"><Inp type="number" min={0} step="0.01" value={labour} onChange={(e) => setLab(e.target.value)} /></Field>
+    <div className="grid grid-cols-2 gap-4 mt-5"><Field label="Labour cost per bulb (PKR)" hint="Only used to cost the bulb. Pay the real labour from Expenses → Labour Expense; the two are matched automatically."><Inp type="number" min={0} step="0.01" value={labour} onChange={(e) => setLab(e.target.value)} /></Field>
       <Field label="Overhead per bulb (PKR)"><Inp type="number" min={0} step="0.01" value={overhead} onChange={(e) => setOvh(e.target.value)} /></Field></div></Modal>;
 }
 

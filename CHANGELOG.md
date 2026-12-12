@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+- Profit & Loss: the automatic "Production Costs Applied" offset no longer appears as a confusing minus line inside expenses. It is shown separately as "Less: labour / freight / overhead carried into product cost (stock)". Net profit is unchanged.
+- Journal entry: choosing an account on an empty line pre-fills the balancing amount on the opposite side; a warning explains that 5400 is automatic and that labour paid should be Dr 6000 Labour Expense / Cr Cash.
+- Bill of materials: the labour field now explains that it is costing only and real labour is paid from Expenses.
+
 ## 1.7.0 - Complimentary Mode and Featured Mode
 - New Settings → **Software mode**: **Complimentary Mode** (default, simple) shows only the everyday screens and short forms; **Featured Mode** keeps everything (Warehouses, Returns, Warranty, WhatsApp, full accounting, all reports, batch/expiry, wastage and cost fields, Closing, Data accuracy, Audit log, Data & Reset). Switch at any time; only what the screens show changes — no data, calculation, printed invoice or feature is touched.
 - Only users who can manage settings can change the mode. Guide updated (PDF and in-app).

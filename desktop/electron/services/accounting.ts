@@ -21,9 +21,11 @@ export function profitAndLoss(db: Db, from: string, to: string) {
   const exp = rows.filter((r) => r.type === 'EXPENSE').map((r) => ({ code: r.code, name: r.name, amount: r.debit - r.credit }));
   const sum = (a: { amount: number }[]) => a.reduce((s, x) => s + x.amount, 0);
   const cogsCodes = ['5000', '5100', '5200', '5300'];
-  const cogs = exp.filter((e) => cogsCodes.includes(e.code)), opex = exp.filter((e) => !cogsCodes.includes(e.code));
-  const netSales = sum(rev);
-  return { from, to, revenue: rev, netSales, costOfSales: cogs, totalCostOfSales: sum(cogs), grossProfit: netSales - sum(cogs), expenses: opex, totalExpenses: sum(opex), netProfit: netSales - sum(cogs) - sum(opex) };
+  const cogs = exp.filter((e) => cogsCodes.includes(e.code)), opex = exp.filter((e) => !cogsCodes.includes(e.code) && e.code !== '5400');
+  // 5400 is the automatic offset for labour/freight/overhead that production moved into stock. It is shown on its own line, never mixed in with the real expenses.
+  const absorbed = -(exp.find((e) => e.code === '5400')?.amount ?? 0);
+  const netSales = sum(rev), net = sum(opex) - absorbed;
+  return { from, to, revenue: rev, netSales, costOfSales: cogs, totalCostOfSales: sum(cogs), grossProfit: netSales - sum(cogs), expenses: opex, grossExpenses: sum(opex), absorbed, totalExpenses: net, netProfit: netSales - sum(cogs) - net };
 }
 
 export function balanceSheet(db: Db, asOf = today()) {

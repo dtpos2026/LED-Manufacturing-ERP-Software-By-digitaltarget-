@@ -23,3 +23,15 @@ describe('Complimentary / Featured mode', () => {
     expect(call(env, 'settings:saveMode', { mode: 'featured' }).ok).toBe(false); expect(call(env, 'settings:get').data.uiMode).toBe('simple');
   });
 });
+
+describe('Profit & Loss shows production costs carried into stock on their own line', () => {
+  it('does not mix the 5400 offset into expenses, and net profit is unchanged', () => {
+    const env = mk(); call(env, 'auth:setup', { username: 'owner', fullName: 'O', password: 'StrongPass1' });
+    const day = '2026-12-10';
+    expect(call(env, 'accounts:manualJournal', { date: day, description: 'applied', lines: [{ accountCode: '3000', debit: 500, credit: 0 }, { accountCode: '5400', debit: 0, credit: 500 }] }).ok).toBe(true);
+    expect(call(env, 'accounts:manualJournal', { date: day, description: 'labour paid', lines: [{ accountCode: '6000', debit: 300, credit: 0 }, { accountCode: '1000', debit: 0, credit: 300 }] }).ok).toBe(true);
+    const pl = call(env, 'reports:profitLoss', { from: day, to: day }).data;
+    expect(pl.expenses.map((e: any) => e.code)).toEqual(['6000']);
+    expect(pl.grossExpenses).toBe(300); expect(pl.absorbed).toBe(500); expect(pl.totalExpenses).toBe(-200); expect(pl.netProfit).toBe(200);
+  });
+});
