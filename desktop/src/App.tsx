@@ -71,8 +71,9 @@ function useLocationReport() {
     return () => clearTimeout(t);
   }, []);
 }
+import { useZoomKeys } from '@/lib/zoom';
 export default function App() {
-  useLocationReport();
+  useLocationReport(); useZoomKeys();
   const [splash, setSplash] = useState(splashWanted());   // opening screen: once per launch; the app loads underneath meanwhile
   return <ThemeProvider><ToastProvider><LicenseProvider><AuthProvider><Gate /></AuthProvider></LicenseProvider>{splash && <Splash onDone={() => setSplash(false)} />}</ToastProvider></ThemeProvider>;
 }

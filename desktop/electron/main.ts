@@ -6,16 +6,11 @@ app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if
 import path from 'node:path';
 import { openDb, migrate } from './db/database';
 import { registerIpc } from './ipc';
+import { fitZoom } from './zoom';
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 const migrationsDir = app.isPackaged ? path.join(process.resourcesPath, 'migrations') : path.join(__dirname, '../electron/db/migrations');
 
-/** The UI is designed on a 1600x900 canvas. The window's native zoom keeps that proportion on any laptop/PC screen. */
-const BASE_W = 1600, BASE_H = 900;
-function fitZoom(win: BrandWin): void {
-  const [w, h] = win.getContentSize();
-  win.webContents.setZoomFactor(Math.min(2.2, Math.max(0.6, Math.min(w / BASE_W, h / BASE_H))));
-}
 type BrandWin = BrowserWindow;
 
 function createWindow(): void {

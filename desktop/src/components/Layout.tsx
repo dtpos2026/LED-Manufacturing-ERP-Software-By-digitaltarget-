@@ -178,16 +178,17 @@ function Simple({ t }: { t: ThemeConfig }) {
 
 /** The three designs are drawn on a 1600x900 canvas; scale to the real window so proportions never change. */
 function useFitZoom() {
-  const calc = () => ({ z: Math.min(2.2, Math.max(0.6, Math.min(window.innerWidth / 1600, window.innerHeight / 900))), w: window.innerWidth, h: window.innerHeight });
+  const calc = () => ({ z: Math.min(3, Math.max(0.6, Math.min(window.innerWidth / 1600, window.innerHeight / 900) * getScale())), w: window.innerWidth, h: window.innerHeight });
   const [v, setV] = useState(calc);
   useEffect(() => {
     if (window.erp) return;                       // Electron: main process sets the native zoom factor
     let t: number; const f = () => { clearTimeout(t); t = window.setTimeout(() => setV(calc()), 60); };
-    window.addEventListener('resize', f); return () => { window.removeEventListener('resize', f); clearTimeout(t); };
+    window.addEventListener('resize', f); window.addEventListener('dt-zoom', f); return () => { window.removeEventListener('resize', f); window.removeEventListener('dt-zoom', f); clearTimeout(t); };
   }, []);
   return window.erp ? { z: 1, w: window.innerWidth, h: window.innerHeight } : v;
 }
 
+import { getScale } from '@/lib/zoom';
 export default function Layout() {
   const { theme } = useTheme();
   const L = theme.dashboardLayout;

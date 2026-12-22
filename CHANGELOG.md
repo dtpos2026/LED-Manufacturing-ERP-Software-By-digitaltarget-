@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.2
+- Text size / zoom: A- / percentage / A+ control in the bottom-right corner of every screen (80% to 160%). Click the percentage to reset. Also Ctrl +, Ctrl -, Ctrl 0 and Ctrl + mouse wheel. The chosen size is remembered on that computer and applied automatically on the next start.
+
 ## 1.7.1
 - Profit & Loss: the automatic "Production Costs Applied" offset no longer appears as a confusing minus line inside expenses. It is shown separately as "Less: labour / freight / overhead carried into product cost (stock)". Net profit is unchanged.
 - Journal entry: choosing an account on an empty line pre-fills the balancing amount on the opposite side; a warning explains that 5400 is automatic and that labour paid should be Dr 6000 Labour Expense / Cr Cash.

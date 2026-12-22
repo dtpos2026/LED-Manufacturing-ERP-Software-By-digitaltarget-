@@ -3,6 +3,7 @@ import { CalendarDays, Clock, ChevronDown, UserRound, LogOut } from 'lucide-reac
 import { useAuth } from '@/lib/auth';
 import { call } from '@/lib/api';
 
+import { useScale, zoomIn, zoomOut, zoomReset, ZOOM_LIMITS } from '@/lib/zoom';
 export function useNow() {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t); }, []);
@@ -42,13 +43,20 @@ export function AdminChip({ tone = 'primary', name }: { tone?: 'primary' | 'dark
 }
 export const Divider = ({ className = '' }: { className?: string }) => <span className={`h-10 w-px bg-current opacity-25 ${className}`} />;
 
+/** Text size control in the bottom corner: A- / percentage (click to reset) / A+. Also Ctrl +, Ctrl -, Ctrl 0. */
+export function ZoomControl() {
+  const sc = useScale(); const pct = Math.round(sc * 100);
+  const b = 'h-6 min-w-6 px-1.5 rounded border border-current/30 hover:bg-white/15 font-bold disabled:opacity-30';
+  return <span className="flex items-center gap-1" title="Text size (Ctrl + / Ctrl - / Ctrl 0)"><button type="button" className={b} aria-label="Smaller text" disabled={sc <= ZOOM_LIMITS.MIN} onClick={zoomOut} style={{ fontSize: 11 }}>A−</button><button type="button" className={b} aria-label="Reset text size" onClick={zoomReset} style={{ minWidth: 48 }}>{pct}%</button><button type="button" className={b} aria-label="Larger text" disabled={sc >= ZOOM_LIMITS.MAX} onClick={zoomIn} style={{ fontSize: 15 }}>A+</button></span>;
+}
+
 export function StatusFooter({ appName, footer, dark = true }: { appName: string; footer: string; dark?: boolean }) {
   const [ver, setVer] = useState('');
   useEffect(() => { void call<{ version: string }>('app:info').then((i) => setVer(i.version)).catch(() => undefined); }, []);
   return (
     <footer className={`h-9 shrink-0 flex items-center justify-between px-5 text-[13px] ${dark ? 'bg-[#0B0B0B] text-white' : 'bg-surface text-muted border-t border-line'}`}>
       <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500 pulse-dot" style={{ animationName: 'none' }} />Database: Local (Offline Mode) &nbsp;|&nbsp; Branch: Main Office</span>
-      <span>{appName} &nbsp; v{ver || '1'} &nbsp;|&nbsp; {footer}</span>
+      <span className="flex items-center gap-3"><ZoomControl /><span>{appName} &nbsp; v{ver || '1'} &nbsp;|&nbsp; {footer}</span></span>
     </footer>
   );
 }

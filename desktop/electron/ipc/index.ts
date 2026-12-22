@@ -1,3 +1,4 @@
+import { setUserScale } from '../zoom';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
 import os from 'node:os';
 import cloudConfig from '../../cloud.config.json';
@@ -108,6 +109,8 @@ export function registerIpc(db: Db, opts: Opts): void {
   native('backup:autoNow', 'backup.manage', async () => { const r = AB.runAuto(db, opts.dbPath, true); if (r.error) throw new Error('The backup could not be saved: ' + r.error); return { ...autoStatus(), file: r.file }; });
   setTimeout(() => AB.runAuto(db, opts.dbPath), 20_000).unref();
   setInterval(() => { AB.runAuto(db, opts.dbPath); AB.monitor(db, opts.dbPath); }, 600_000).unref();   // every 10 min: daily file once a day, and refreshed (verified) whenever data changed and the last copy is 30+ min old
+  // Text size: the person's own zoom (80%-160%) on top of the automatic screen fit. Saved in the browser storage of the window, re-sent at start.
+  native('ui:setScale', null, async (p) => setUserScale(win(), p?.scale));
   native('backup:health', 'backup.manage', async () => AB.health(db, opts.dbPath));
 
   // --- bulk import from Excel / CSV: template download, file preview (nothing saved), then import ---
