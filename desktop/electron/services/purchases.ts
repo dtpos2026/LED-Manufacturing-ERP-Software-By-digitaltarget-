@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Db } from '../db/database';
-import { AppError, Ctx, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, stockIn, stockOut, warehouseId, cashAccount, today, ISO_DATE } from './core';
+import { AppError, Ctx, capMoney, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, stockIn, stockOut, warehouseId, cashAccount, today, ISO_DATE } from './core';
 
 const Method = z.enum(['CASH', 'BANK', 'CREDIT']);
 const PurchaseIn = z.object({
@@ -20,6 +20,7 @@ function prepare(db: Db, p: PIn) {
     return { ...l, amount: Math.round(l.qty * l.rate), alloc: 0 };
   });
   const subtotal = lines.reduce((s, l) => s + l.amount, 0), total = subtotal + p.freight;
+  capMoney(subtotal, total, p.paid, p.freight, ...lines.map((l) => l.qty * l.rate));
   if (p.paid > total) throw new AppError('OVERPAID', 'Paid amount cannot exceed the invoice total');
   if (p.method === 'CREDIT' && p.paid > 0) throw new AppError('METHOD', 'Choose Cash or Bank for the paid amount');
   let left = p.freight;
@@ -150,7 +151,7 @@ export function reversePurchase(db: Db, ctx: Ctx, id: number, reason: string, da
 }
 
 // ---- vouchers ----
-const VoucherIn = z.object({ partyId: z.number().int(), amount: z.number().int().positive(), method: z.enum(['CASH', 'BANK']).default('CASH'),
+const VoucherIn = z.object({ partyId: z.number().int(), amount: z.number().int().positive().max(1e13), method: z.enum(['CASH', 'BANK']).default('CASH'),
   bankAccountId: z.number().int().optional().nullable(), date: z.string().regex(ISO_DATE).optional(), invoiceId: z.number().int().optional().nullable(), notes: z.string().max(300).optional() });
 
 function applyToInvoice(db: Db, table: 'purchase_invoices' | 'sales_invoices', invoiceId: number, partyCol: string, partyId: number, amount: number, sign: 1 | -1) {
@@ -224,7 +225,7 @@ export function reverseVoucher(db: Db, ctx: Ctx, kind: 'PAYMENT' | 'RECEIPT', id
 }
 
 // ---- expenses ----
-const ExpenseIn = z.object({ accountCode: z.string(), amount: z.number().int().positive(), method: z.enum(['CASH', 'BANK']).default('CASH'), bankAccountId: z.number().int().optional().nullable(), date: z.string().regex(ISO_DATE).optional(), description: z.string().max(200).optional() });
+const ExpenseIn = z.object({ accountCode: z.string(), amount: z.number().int().positive().max(1e13), method: z.enum(['CASH', 'BANK']).default('CASH'), bankAccountId: z.number().int().optional().nullable(), date: z.string().regex(ISO_DATE).optional(), description: z.string().max(200).optional() });
 export function createExpense(db: Db, ctx: Ctx, input: unknown): number {
   const e = ExpenseIn.parse(input), date = e.date ?? today();
   const acc = one<any>(db, "SELECT id, type FROM accounts WHERE code=? AND is_active=1", e.accountCode);

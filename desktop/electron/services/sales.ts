@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Db } from '../db/database';
-import { AppError, Ctx, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, stockIn, stockOut, stockQty, warehouseId, cashAccount, today, ISO_DATE } from './core';
+import { AppError, Ctx, capMoney, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, stockIn, stockOut, stockQty, warehouseId, cashAccount, today, ISO_DATE } from './core';
 
 const status = (paid: number, total: number) => (paid <= 0 ? 'UNPAID' : paid >= total ? 'PAID' : 'PARTIAL');
 
@@ -19,6 +19,7 @@ export function createSale(db: Db, ctx: Ctx, input: unknown): number {
   const s = SaleIn.parse(input), date = s.date ?? today();
   if (!one(db, 'SELECT 1 FROM customers WHERE id=? AND is_active=1', s.customerId)) throw new AppError('NO_CUSTOMER', 'Select a valid customer');
   const subtotal = s.lines.reduce((t, l) => t + Math.round(l.qty * l.rate) - l.discount, 0), total = subtotal - s.discount;
+  capMoney(subtotal, total, s.paid, s.discount, ...s.lines.map((l) => l.qty * l.rate));
   if (s.lines.some((l) => Math.round(l.qty * l.rate) < l.discount) || total < 0) throw new AppError('DISCOUNT', 'Discount cannot exceed the amount');
   if (s.paid > total) throw new AppError('OVERPAID', 'Paid amount cannot exceed the invoice total');
   if (s.paid > 0 && s.method === 'CREDIT') throw new AppError('METHOD', 'Choose Cash or Bank for the paid amount');
@@ -64,6 +65,7 @@ export function updateSale(db: Db, ctx: Ctx, id: number, input: unknown): number
   if (!one(db, 'SELECT 1 FROM customers WHERE id=? AND is_active=1', s.customerId)) throw new AppError('NO_CUSTOMER', 'Select a valid customer');
   const later = one<{ v: number }>(db, "SELECT COALESCE(SUM(amount),0) v FROM receipts WHERE sales_invoice_id=? AND status='POSTED'", id)!.v, date = s.date ?? old.invoice_date;
   const subtotal = s.lines.reduce((t, l) => t + Math.round(l.qty * l.rate) - l.discount, 0), total = subtotal - s.discount;
+  capMoney(subtotal, total, s.paid, s.discount, ...s.lines.map((l) => l.qty * l.rate));
   if (s.lines.some((l) => Math.round(l.qty * l.rate) < l.discount) || total < 0) throw new AppError('DISCOUNT', 'Discount cannot exceed the amount');
   if (s.paid + later > total) throw new AppError('OVERPAID', `Payments already received (PKR ${((s.paid + later) / 100).toLocaleString('en-PK')}) are more than the new total. Lower "Received now", or reverse a receipt first.`);
   if (s.paid > 0 && s.method === 'CREDIT') throw new AppError('METHOD', 'Choose Cash or Bank for the paid amount');

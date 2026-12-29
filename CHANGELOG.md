@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.5
+- Dates: new entries, reversals and corrections now use the date on the computer's own clock. Before, between midnight and 5 am in Pakistan they were dated one day early (UTC). The dashboard already did this; now the whole software does.
+- Safety: an amount larger than PKR 100 billion (almost always an extra zero in quantity or price) is refused with a clear message instead of being stored; very large numbers stop being exact.
+- Tests: every channel of the software is called with garbage input (wrong types, negatives, NaN, huge numbers, hostile text) and must never crash or leave a half-posted entry; the date rule is tested in both Pakistan and UTC time zones.
+
 ## 1.7.4
 - Upgrading an existing business (a computer that already has entries) now keeps **Featured mode**, so Journal entry, General ledger, Day book, Trial balance and the other screens stay where they were. Only a new, empty installation starts in Complimentary mode. The person can still switch any time in Settings > Software mode, and that choice is never overridden.
 

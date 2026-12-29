@@ -2,6 +2,9 @@ import type { Db } from '../db/database';
 
 export class AppError extends Error { constructor(public code: string, message: string) { super(message); } }
 export interface Ctx { userId: number | null; username: string }
+/** No single amount may exceed PKR 100 billion (1e13 paisa): beyond that it is almost certainly an extra zero, and large numbers would stop being exact. */
+export const MAX_MONEY = 1e13;
+export const capMoney = (...n: number[]): void => { if (n.some((x) => !Number.isFinite(x) || Math.abs(x) > MAX_MONEY)) throw new AppError('TOO_BIG', 'This amount is too large. Please check the quantity and price (is there an extra zero?).'); };
 export const SYSTEM: Ctx = { userId: null, username: 'system' };
 
 export const one = <T = any>(db: Db, sql: string, ...a: any[]) => db.prepare(sql).get(...a) as T | undefined;
@@ -10,7 +13,8 @@ export const run = (db: Db, sql: string, ...a: any[]) => db.prepare(sql).run(...
 export const lastId = (r: { lastInsertRowid: number | bigint }) => Number(r.lastInsertRowid);
 
 export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Today on THIS computer's clock (not UTC: in Pakistan, between midnight and 5 am UTC still says yesterday, which dated new entries one day early). */
+export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
 export const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 export const addMonths = (iso: string, m: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };
 
