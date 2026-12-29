@@ -1,3 +1,4 @@
+import { type PriceLine, lineAmount, lineRate, amountText, fromRateDb, onQty, onRate, onTotal } from '@/lib/price';
 import { useState } from 'react';
 import { Plus, Trash2, Banknote } from 'lucide-react';
 import { PageTitle } from '@/components/ui';
@@ -33,12 +34,12 @@ function PurchaseForm({ edit, onClose, onSaved }: { edit?: Detail; onClose: () =
   const inlinePaid = edit ? edit.paid_amount - (edit.later_paid ?? 0) : 0, p2 = (n: number) => (n ? String(n / 100) : '');
   const [f, setF] = useState(edit ? { supplierId: edit.supplier_id, date: edit.invoice_date, ref: edit.supplier_invoice_ref ?? '', freight: p2(edit.freight), paid: p2(inlinePaid), method: edit.payment_method === 'BANK' ? 'BANK' : 'CASH', bankId: edit.bank_account_id ?? 0, notes: edit.notes ?? '' }
     : { supplierId: 0, date: iso(), ref: '', freight: '', paid: '', method: 'CASH', bankId: 0, notes: '' });
-  const [L, setL] = useState(edit ? edit.lines.map((l) => ({ itemId: l.item_id, qty: String(l.qty), rate: p2(l.rate) })) : [{ itemId: 0, qty: '', rate: '' }]);
-  const sub = L.reduce((s, l) => s + Math.round(Number(l.qty || 0) * toPaisa(l.rate)), 0), total = sub + toPaisa(f.freight);
+  const [L, setL] = useState(edit ? edit.lines.map((l) => ({ itemId: l.item_id, ...fromRateDb(l.qty, l.rate) })) : [{ itemId: 0, qty: '', rate: '' } as { itemId: number } & PriceLine]);
+  const sub = L.reduce((s, l) => s + lineAmount(l), 0), total = sub + toPaisa(f.freight);
   const set = (i: number, p: Partial<(typeof L)[0]>) => setL(L.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const save = async () => {
     const paid = toPaisa(f.paid);
-    const data = { supplierId: f.supplierId, date: f.date, supplierRef: f.ref || undefined, freight: toPaisa(f.freight), paid, method: paid > 0 ? f.method : 'CREDIT', bankAccountId: f.method === 'BANK' && f.bankId ? f.bankId : null, notes: f.notes || undefined, lines: L.map((l) => ({ itemId: l.itemId, qty: Number(l.qty), rate: toPaisa(l.rate) })) };
+    const data = { supplierId: f.supplierId, date: f.date, supplierRef: f.ref || undefined, freight: toPaisa(f.freight), paid, method: paid > 0 ? f.method : 'CREDIT', bankAccountId: f.method === 'BANK' && f.bankId ? f.bankId : null, notes: f.notes || undefined, lines: L.map((l) => ({ itemId: l.itemId, qty: Number(l.qty), rate: lineRate(l) })) };
     const r = edit ? await act('purchases:update', { id: edit.id, data }, 'Purchase corrected') : await act('purchases:create', data, 'Purchase saved and stock updated');
     if (r !== undefined) onSaved();
   };
@@ -48,10 +49,10 @@ function PurchaseForm({ edit, onClose, onSaved }: { edit?: Detail; onClose: () =
     <div className="grid grid-cols-4 gap-4 mb-4">
       <Field label="Supplier" className="col-span-2"><Sel value={f.supplierId || ''} onChange={(e) => setF({ ...f, supplierId: Number(e.target.value) })}><option value="">Select supplier…</option>{sups.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Sel></Field>
       <Field label="Date"><Inp type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field><Field label="Supplier's invoice no."><Inp value={f.ref} onChange={(e) => setF({ ...f, ref: e.target.value })} /></Field></div>
-    <table className="tbl mb-2"><thead><tr><th>Material</th><th className="r" style={{ width: 130 }}>Qty</th><th className="r" style={{ width: 150 }}>Rate (PKR)</th><th className="r" style={{ width: 150 }}>Amount</th><th style={{ width: 44 }} /></tr></thead>
+    <table className="tbl mb-2"><thead><tr><th>Material</th><th className="r" style={{ width: 130 }}>Qty</th><th className="r" style={{ width: 150 }}>Rate (PKR)</th><th className="r" style={{ width: 160 }}>Total (PKR)</th><th style={{ width: 44 }} /></tr></thead>
       <tbody>{L.map((l, i) => <tr key={i}><td><Sel value={l.itemId || ''} onChange={(e) => set(i, { itemId: Number(e.target.value) })}><option value="">Select…</option>{mats.data?.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>)}</Sel></td>
-        <td><Inp type="number" min={0} step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} /></td><td><Inp type="number" min={0} step="0.01" value={l.rate} onChange={(e) => set(i, { rate: e.target.value })} /></td>
-        <td className="r font-semibold">{rs(Math.round(Number(l.qty || 0) * toPaisa(l.rate)))}</td><td>{L.length > 1 && <Btn sm onClick={() => setL(L.filter((_, k) => k !== i))} aria-label="Remove"><Trash2 size={14} /></Btn>}</td></tr>)}</tbody></table>
+        <td><Inp type="number" min={0} step="any" value={l.qty} onChange={(e) => set(i, onQty(l, e.target.value))} /></td><td><Inp type="number" min={0} step="any" value={l.rate} onChange={(e) => set(i, onRate(l, e.target.value))} /></td>
+        <td><Inp type="number" min={0} step="any" className="text-right font-semibold" value={amountText(l)} placeholder="Total" onChange={(e) => set(i, onTotal(l, e.target.value))} /></td><td>{L.length > 1 && <Btn sm onClick={() => setL(L.filter((_, k) => k !== i))} aria-label="Remove"><Trash2 size={14} /></Btn>}</td></tr>)}</tbody></table>
     <Btn sm onClick={() => setL([...L, { itemId: 0, qty: '', rate: '' }])}><Plus size={14} />Add line</Btn>
     <div className="grid grid-cols-4 gap-4 mt-5">
       <Field label="Freight / carriage (PKR)" hint="Spread over the items so it becomes part of their cost."><Inp type="number" min={0} step="0.01" value={f.freight} onChange={(e) => setF({ ...f, freight: e.target.value })} /></Field>

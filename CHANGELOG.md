@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.3
+- Item lines (purchase and sale): type the **Total** and the price per piece is worked out automatically, with decimals (3 pieces for 1,000 = 333.3333 each, total stays exactly 1,000.00). Typing the price still works out the total; changing the quantity keeps the price per piece. Printed documents show the extra decimals only when a price has them.
+- Party statements / ledgers: fixed a real error. When an invoice that already had receipts (or payments) was edited to a different customer (or supplier), those receipts/payments stayed on the old party's statement. They now move to the new party and both statements stay correct.
+- Tests: receipts (on invoice, on account, edit up/down, link/unlink, reverse, delete) and supplier payments on account are now part of the random stress test, and after every step each customer and supplier statement is checked against the invoices still due.
+
 ## 1.7.2
 - Text size / zoom: A- / percentage / A+ control in the bottom-right corner of every screen (80% to 160%). Click the percentage to reset. Also Ctrl +, Ctrl -, Ctrl 0 and Ctrl + mouse wheel. The chosen size is remembered on that computer and applied automatically on the next start.
 

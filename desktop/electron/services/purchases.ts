@@ -7,7 +7,7 @@ const PurchaseIn = z.object({
   supplierId: z.number().int(), date: z.string().regex(ISO_DATE).optional(), supplierRef: z.string().max(60).optional(),
   freight: z.number().int().min(0).default(0), paid: z.number().int().min(0).default(0),
   method: Method.default('CREDIT'), bankAccountId: z.number().int().optional().nullable(), notes: z.string().max(300).optional(),
-  lines: z.array(z.object({ itemId: z.number().int(), qty: z.number().positive(), rate: z.number().int().min(0) })).min(1, 'Add at least one item'),
+  lines: z.array(z.object({ itemId: z.number().int(), qty: z.number().positive(), rate: z.number().min(0).max(1e12) })).min(1, 'Add at least one item'),
 });
 const status = (paid: number, total: number) => (paid <= 0 ? 'UNPAID' : paid >= total ? 'PAID' : 'PARTIAL');
 
@@ -116,7 +116,14 @@ export function updatePurchase(db: Db, ctx: Ctx, id: number, input: unknown): nu
   // Books moved by (new total - old total); stock moved by stockDelta. Any rounding / fully-consumed difference is booked visibly, never hidden.
   const diff = Math.round((total - old.total) - stockDelta);
   if (diff !== 0) postJournal(db, ctx, { date: today(), description: `Cost variance on edit of ${old.invoice_no}`, refType: 'PURCHASE', refId: id, lines: [{ account: '5300', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }, { account: '1200', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }] });
-  if (old.supplier_id !== p.supplierId) run(db, 'UPDATE payments SET supplier_id=? WHERE purchase_invoice_id=?', p.supplierId, id);
+  if (old.supplier_id !== p.supplierId) {
+    // Payments already made against this invoice move to the new supplier: their entries are re-posted on the new supplier's account, so both statements stay correct.
+    for (const r of all<any>(db, "SELECT * FROM payments WHERE purchase_invoice_id=? AND status='POSTED'", id)) {
+      reverseJournal(db, ctx, r.journal_entry_id, today(), `Invoice ${old.invoice_no} moved to another supplier`);
+      const pj = postJournal(db, ctx, { date: r.voucher_date, description: `Payment ${r.voucher_no}`, refType: 'PAYMENT', refId: r.id, lines: [{ account: '2000', debit: r.amount, party: { type: 'SUPPLIER', id: p.supplierId } }, { account: cashAccount(db, r.method, r.bank_account_id), credit: r.amount }] });
+      run(db, 'UPDATE payments SET supplier_id=?, journal_entry_id=? WHERE id=?', p.supplierId, pj, r.id);
+    }
+  }
   audit(db, ctx, 'purchase.edit', 'purchase_invoices', id, { no: old.invoice_no, before: old.total, after: total, journal: jr });
   return id;
 }

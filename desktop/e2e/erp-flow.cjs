@@ -23,7 +23,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log
   await p.goto('http://localhost:5173/#/purchases'); await p.click('text=New purchase');
   const m = p.locator('.modal-back'); await m.locator('select').nth(0).selectOption({ label: 'Chip House' });
   await m.locator('tbody select').nth(0).selectOption({ label: 'LED Chip (pcs)' }); await m.locator('tbody input[type=number]').nth(0).fill('2000'); await m.locator('tbody input[type=number]').nth(1).fill('10');
-  await m.locator('text=Add line').click(); await m.locator('tbody select').nth(1).selectOption({ label: 'Box (pcs)' }); await m.locator('tbody input[type=number]').nth(2).fill('300'); await m.locator('tbody input[type=number]').nth(3).fill('15');
+  await m.locator('text=Add line').click(); await m.locator('tbody select').nth(1).selectOption({ label: 'Box (pcs)' }); await m.locator('tbody input[type=number]').nth(3).fill('300'); await m.locator('tbody input[type=number]').nth(4).fill('15');
   await m.locator('text=Freight / carriage').locator('..').locator('input').fill('500');
   await p.screenshot({ path: 'e2e-purchase-form.png' }); await m.locator('text=Save purchase').click(); await p.waitForSelector('text=PI-00001'); ok(true, 'purchase saved via UI');
   // production through UI

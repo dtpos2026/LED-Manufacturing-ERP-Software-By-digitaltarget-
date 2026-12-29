@@ -7,6 +7,7 @@ import { runAudit } from '../electron/services/integrity';
 import * as B from '../electron/services/purchases';
 import * as S from '../electron/services/sales';
 import * as M from '../electron/services/production';
+import * as P from '../electron/services/parties';
 import * as A from '../electron/services/accounting';
 import * as MT from '../electron/services/maintenance';
 
@@ -23,10 +24,18 @@ describe('random operations never break the books', () => {
       ['purchase', () => B.createPurchase(db, SYSTEM, { supplierId: pick(sups), freight: int(0, 5000), paid: 0, lines: Array.from({ length: int(1, 3) }, () => ({ itemId: pick(raws), qty: int(1, 500) / pick([1, 4]), rate: int(10, 20000) })) })],
       ['pay', () => { const i = one<any>(db, "SELECT id, supplier_id, total-paid_amount due FROM purchase_invoices WHERE status='POSTED' AND total>paid_amount ORDER BY RANDOM() LIMIT 1"); if (i) B.paySupplier(db, SYSTEM, { partyId: i.supplier_id, invoiceId: i.id, amount: Math.max(1, Math.floor(i.due * (0.2 + rnd() * 0.8))) }); }],
       ['editPay', () => { const v = one<any>(db, "SELECT * FROM payments WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (v) B.updateVoucher(db, SYSTEM, 'PAYMENT', v.id, { partyId: v.supplier_id, invoiceId: v.purchase_invoice_id, amount: Math.max(1, Math.floor(v.amount * (0.3 + rnd()))), date: v.voucher_date }); }],
-      ['editPurchase', () => { const p = one<any>(db, "SELECT id FROM purchase_invoices WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (!p) return; const d = B.getPurchase(db, p.id)!; B.updatePurchase(db, SYSTEM, p.id, { supplierId: d.supplier_id, date: d.invoice_date, freight: int(0, 3000), paid: 0, lines: d.lines.map((l: any) => ({ itemId: l.item_id, qty: l.qty + int(0, 20), rate: Math.max(1, l.rate + int(-5, 500)) })) }); }],
+      ['editPurchase', () => { const p = one<any>(db, "SELECT id FROM purchase_invoices WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (!p) return; const d = B.getPurchase(db, p.id)!; B.updatePurchase(db, SYSTEM, p.id, { supplierId: pick(sups), date: d.invoice_date, freight: int(0, 3000), paid: 0, lines: d.lines.map((l: any) => ({ itemId: l.item_id, qty: l.qty + int(0, 20), rate: Math.max(1, l.rate + int(-5, 500)) })) }); }],
       ['reversePurchase', () => { const i = ids("SELECT id FROM purchase_invoices WHERE status='POSTED' AND NOT EXISTS (SELECT 1 FROM payments WHERE purchase_invoice_id=purchase_invoices.id AND status='POSTED') ORDER BY RANDOM() LIMIT 1")[0]; if (i) B.reversePurchase(db, SYSTEM, i, 'fuzz'); }],
       ['deletePurchase', () => { const i = ids('SELECT id FROM purchase_invoices ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'purchase', i); }],
       ['deletePayment', () => { const i = ids('SELECT id FROM payments ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'payment', i); }],
+      ['receive', () => { const i = one<any>(db, "SELECT id, customer_id, total-paid_amount due FROM sales_invoices WHERE status='POSTED' AND total>paid_amount ORDER BY RANDOM() LIMIT 1"); if (i) B.receiveFromCustomer(db, SYSTEM, { partyId: i.customer_id, invoiceId: i.id, amount: Math.max(1, Math.floor(i.due * (0.2 + rnd() * 0.8))) }); }],
+      ['receiveOnAccount', () => B.receiveFromCustomer(db, SYSTEM, { partyId: pick(custs), amount: int(100, 50000), method: pick(['CASH', 'BANK']) })],
+      ['payOnAccount', () => B.paySupplier(db, SYSTEM, { partyId: pick(sups), amount: int(100, 50000) })],
+      ['editReceipt', () => { const v = one<any>(db, "SELECT * FROM receipts WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (!v) return; const inv = v.sales_invoice_id ? one<any>(db, 'SELECT total-paid_amount+? room FROM sales_invoices WHERE id=?', v.amount, v.sales_invoice_id) : null; const max = inv ? inv.room : 90000; B.updateVoucher(db, SYSTEM, 'RECEIPT', v.id, { partyId: v.customer_id, invoiceId: v.sales_invoice_id, amount: Math.max(1, Math.min(max, Math.floor(v.amount * pick([0.4, 1.5, 3, 10])))), date: v.voucher_date }); }],
+      ['unlinkReceipt', () => { const v = one<any>(db, "SELECT * FROM receipts WHERE status='POSTED' AND sales_invoice_id IS NOT NULL ORDER BY RANDOM() LIMIT 1"); if (v) B.updateVoucher(db, SYSTEM, 'RECEIPT', v.id, { partyId: v.customer_id, invoiceId: null, amount: v.amount, date: v.voucher_date }); }],
+      ['linkReceipt', () => { const v = one<any>(db, "SELECT r.* FROM receipts r WHERE r.status='POSTED' AND r.sales_invoice_id IS NULL ORDER BY RANDOM() LIMIT 1"); if (!v) return; const i = one<any>(db, "SELECT id, total-paid_amount due FROM sales_invoices WHERE status='POSTED' AND customer_id=? AND total-paid_amount>0 ORDER BY RANDOM() LIMIT 1", v.customer_id); if (i) B.updateVoucher(db, SYSTEM, 'RECEIPT', v.id, { partyId: v.customer_id, invoiceId: i.id, amount: Math.max(1, Math.min(i.due, v.amount)), date: v.voucher_date }); }],
+      ['reverseReceipt', () => { const i = ids("SELECT id FROM receipts WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1")[0]; if (i) B.reverseVoucher(db, SYSTEM, 'RECEIPT', i, 'fuzz'); }],
+      ['deleteReceipt', () => { const i = ids('SELECT id FROM receipts ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'receipt', i); }],
       ['production', () => M.createProduction(db, SYSTEM, { productId: pick(prods), qty: int(1, 60), freight: int(0, 500), other: int(0, 300) })],
       ['editProduction', () => { const o = one<any>(db, "SELECT id, product_item_id p FROM production_orders WHERE status='COMPLETED' ORDER BY RANDOM() LIMIT 1"); if (o) M.updateProduction(db, SYSTEM, o.id, { productId: o.p, qty: int(1, 60), freight: int(0, 300), other: 0 }); }],
       ['reverseProduction', () => { const i = ids("SELECT id FROM production_orders WHERE status='COMPLETED' ORDER BY RANDOM() LIMIT 1")[0]; if (i) M.reverseProduction(db, SYSTEM, i, 'fuzz'); }],
@@ -58,6 +67,13 @@ describe('random operations never break the books', () => {
           if (Math.abs(j - l) > 5) console.log('PROD MISMATCH', d.no, d.status, 'journal', j, 'ledger', l);
         }
         console.log('OPS', log.slice(-8).join(' > '));
+      }
+      // every party statement: running balance is continuous, and the closing balance equals invoices still due minus money received/paid on account (plus any opening balance)
+      for (const [kind, tbl, col, vt, vcol, ids2] of [['CUSTOMER', 'sales_invoices', 'customer_id', 'receipts', 'customer_id', custs], ['SUPPLIER', 'purchase_invoices', 'supplier_id', 'payments', 'supplier_id', sups]] as const) for (const id of ids2) {
+        const L = P.partyLedger(db, kind, id); let run = 0; for (const r of L.rows) { run += r.delta; if (run !== r.balance) throw new Error(`statement running balance broken for ${kind} ${id}`); } if (run !== L.closing) throw new Error(`statement closing differs for ${kind} ${id}`);
+        const due = one<any>(db, `SELECT COALESCE(SUM(total-paid_amount),0) v FROM ${tbl} WHERE ${col}=? AND status='POSTED'`, id).v, onAcc = one<any>(db, `SELECT COALESCE(SUM(amount),0) v FROM ${vt} WHERE ${vcol}=? AND status='POSTED' AND ${tbl === 'sales_invoices' ? 'sales_invoice_id' : 'purchase_invoice_id'} IS NULL`, id).v;
+        const opening = one<any>(db, `SELECT COALESCE(SUM(${kind === 'SUPPLIER' ? 'l.credit - l.debit' : 'l.debit - l.credit'}),0) v FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.party_type=? AND l.party_id=? AND e.is_posted=1 AND e.ref_type='OPENING'`, kind, id).v;
+        if (L.closing !== opening + due - onAcc) throw new Error(`After step ${n} (${name}) [${log.slice(-6).join(' > ')}]: ${kind} ${id} statement closing ${L.closing} != opening ${opening} + still due ${due} - on account ${onAcc}`);
       }
       if (bad.length) throw new Error(`After step ${n} (${name}) [${log.slice(-6).join(' > ')}]: ${bad.map((c) => c.title + ': ' + c.rows.slice(0, 2).join(' | ')).join(' || ')}`);
     }

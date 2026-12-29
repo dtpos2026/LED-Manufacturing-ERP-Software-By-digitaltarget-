@@ -12,7 +12,7 @@ export function defaultBatch(db: Db, productId: number) {
 const SaleIn = z.object({
   customerId: z.number().int(), date: z.string().regex(ISO_DATE).optional(), discount: z.number().int().min(0).default(0),
   paid: z.number().int().min(0).default(0), method: z.enum(['CASH', 'BANK', 'CREDIT']).default('CREDIT'), bankAccountId: z.number().int().optional().nullable(), notes: z.string().max(300).optional(),
-  lines: z.array(z.object({ productId: z.number().int(), qty: z.number().positive(), rate: z.number().int().min(0), discount: z.number().int().min(0).default(0), batchNo: z.string().max(40).optional().nullable(), expiry: z.string().regex(ISO_DATE).optional().nullable() })).min(1, 'Add at least one product'),
+  lines: z.array(z.object({ productId: z.number().int(), qty: z.number().positive(), rate: z.number().min(0).max(1e12), discount: z.number().int().min(0).default(0), batchNo: z.string().max(40).optional().nullable(), expiry: z.string().regex(ISO_DATE).optional().nullable() })).min(1, 'Add at least one product'),
 });
 
 export function createSale(db: Db, ctx: Ctx, input: unknown): number {
@@ -86,7 +86,14 @@ export function updateSale(db: Db, ctx: Ctx, id: number, input: unknown): number
     { account: '5000', debit: cogs }, { account: '1210', credit: cogs }] });
   run(db, 'UPDATE sales_invoices SET customer_id=?, invoice_date=?, subtotal=?, discount=?, total=?, paid_amount=?, payment_method=?, bank_account_id=?, payment_status=?, notes=?, cogs=?, journal_entry_id=? WHERE id=?',
     s.customerId, date, subtotal, s.discount, total, s.paid + later, s.paid > 0 ? s.method : old.payment_method === 'CREDIT' ? 'CREDIT' : old.payment_method, s.bankAccountId ?? null, status(s.paid + later, total), s.notes ?? null, cogs, j, id);
-  if (old.customer_id !== s.customerId) run(db, 'UPDATE receipts SET customer_id=? WHERE sales_invoice_id=?', s.customerId, id);
+  if (old.customer_id !== s.customerId) {
+    // Receipts already taken against this invoice move to the new customer: their entries are re-posted on the new customer's account, so both statements stay correct.
+    for (const r of all<any>(db, "SELECT * FROM receipts WHERE sales_invoice_id=? AND status='POSTED'", id)) {
+      reverseJournal(db, ctx, r.journal_entry_id, today(), `Invoice ${old.invoice_no} moved to another customer`);
+      const rj = postJournal(db, ctx, { date: r.voucher_date, description: `Receipt ${r.voucher_no}`, refType: 'RECEIPT', refId: r.id, lines: [{ account: cashAccount(db, r.method, r.bank_account_id), debit: r.amount }, { account: '1100', credit: r.amount, party }] });
+      run(db, 'UPDATE receipts SET customer_id=?, journal_entry_id=? WHERE id=?', s.customerId, rj, r.id);
+    }
+  }
   audit(db, ctx, 'sale.edit', 'sales_invoices', id, { no: old.invoice_no, before: old.total, after: total });
   return id;
 }

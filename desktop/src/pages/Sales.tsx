@@ -1,3 +1,4 @@
+import { type PriceLine, lineAmount, lineRate, amountText, fromRateDb, onQty, onRate, onTotal, rateText } from '@/lib/price';
 import { useState } from 'react';
 import { Plus, Trash2, Banknote, MessageCircle } from 'lucide-react';
 import { openWhatsApp } from '@/lib/whatsapp';
@@ -37,19 +38,19 @@ function SaleForm({ edit, onClose, onSaved }: { edit?: any; onClose: () => void;
   const custs = useQuery<{ id: number; name: string; balance: number }[]>('customers:list'), prods = useQuery<Prod[]>('items:list', { type: 'FINISHED' }), banks = useQuery<Bank[]>('banks:list'); const { act, busy } = useAct();
   const p2 = (n: number) => (n ? String(n / 100) : '');
   const [f, setF] = useState(edit ? { customerId: edit.customer_id, date: edit.invoice_date, discount: p2(edit.discount), paid: p2(edit.paid_amount - (edit.later_paid ?? 0)), method: edit.payment_method === 'BANK' ? 'BANK' : 'CASH', bankId: edit.bank_account_id ?? 0, notes: edit.notes ?? '' } : { customerId: 0, date: iso(), discount: '', paid: '', method: 'CASH', bankId: 0, notes: '' });
-  type SL = { productId: number; qty: string; rate: string; batch: string; expiry: string };
-  const [L, setL] = useState<SL[]>(edit ? edit.lines.map((l: any) => ({ productId: l.product_item_id, qty: String(l.qty), rate: p2(l.rate), batch: l.batch_no ?? '', expiry: l.printed_expiry_date ?? '' })) : [{ productId: 0, qty: '', rate: '', batch: '', expiry: '' }]);
+  type SL = PriceLine & { productId: number; batch: string; expiry: string };
+  const [L, setL] = useState<SL[]>(edit ? edit.lines.map((l: any) => ({ productId: l.product_item_id, ...fromRateDb(l.qty, l.rate), batch: l.batch_no ?? '', expiry: l.printed_expiry_date ?? '' })) : [{ productId: 0, qty: '', rate: '', batch: '', expiry: '' }]);
   const own = (id: number) => (edit ? edit.lines.filter((l: any) => l.product_item_id === id).reduce((s: number, l: any) => s + l.qty, 0) : 0);   // this invoice's own pieces are available again while editing
-  const amt = (l: (typeof L)[0]) => Math.round(Number(l.qty || 0) * toPaisa(l.rate)), sub = L.reduce((s, l) => s + amt(l), 0), total = sub - toPaisa(f.discount);
+  const amt = (l: (typeof L)[0]) => lineAmount(l), sub = L.reduce((s, l) => s + amt(l), 0), total = sub - toPaisa(f.discount);
   const set = (i: number, p: Partial<(typeof L)[0]>) => setL(L.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const pick = async (i: number, id: number) => {
-    const pr = prods.data?.find((x) => x.id === id); set(i, { productId: id, rate: pr?.default_sale_price ? String(pr.default_sale_price / 100) : L[i].rate });
+    const pr = prods.data?.find((x) => x.id === id); set(i, { productId: id, ...(pr?.default_sale_price ? { rate: rateText(pr.default_sale_price), exact: undefined, tot: undefined } : {}) });
     if (id) { const b = await call<{ batch_no?: string; expiry?: string }>('sales:batch', { productId: id }).catch(() => ({})) as { batch_no?: string; expiry?: string }; setL((cur: SL[]) => cur.map((l: SL, k: number) => (k === i ? { ...l, productId: id, batch: b.batch_no ?? '', expiry: b.expiry ?? '' } : l))); }
   };
   const save = async () => {
     const paid = toPaisa(f.paid);
     const data = { customerId: f.customerId, date: f.date, discount: toPaisa(f.discount), paid, method: paid > 0 ? f.method : 'CREDIT', bankAccountId: f.method === 'BANK' && f.bankId ? f.bankId : null, notes: f.notes || undefined,
-      lines: L.map((l) => ({ productId: l.productId, qty: Number(l.qty), rate: toPaisa(l.rate), batchNo: l.batch || null, expiry: l.expiry || null })) };
+      lines: L.map((l) => ({ productId: l.productId, qty: Number(l.qty), rate: lineRate(l), batchNo: l.batch || null, expiry: l.expiry || null })) };
     const r = edit ? await act<number>('sales:update', { id: edit.id, data }, 'Invoice corrected') : await act<number>('sales:create', data, 'Invoice created');
     if (r !== undefined) onSaved(edit ? edit.id : r);
   };
@@ -59,10 +60,10 @@ function SaleForm({ edit, onClose, onSaved }: { edit?: any; onClose: () => void;
     {edit && <p className="text-sm mb-3 p-2 rounded bg-amber-50 text-amber-900">Same invoice number is kept. Stock and accounts are corrected automatically.{(edit.later_paid ?? 0) > 0 && <> Payments received later (PKR {rs(edit.later_paid)}) stay as they are.</>}</p>}
     <div className="grid grid-cols-4 gap-4 mb-4"><Field label="Customer" className="col-span-2"><Sel value={f.customerId || ''} onChange={(e) => setF({ ...f, customerId: Number(e.target.value) })}><option value="">Select customer…</option>{custs.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Sel></Field><Field label="Date"><Inp type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
       <Field label="Previous balance"><Inp readOnly disabled value={rs(custs.data?.find((c) => c.id === f.customerId)?.balance ?? 0)} /></Field></div>
-    <table className={`tbl mb-2 ${showW ? '' : 'hide-w'}`}><thead><tr><th>Product</th><th className="r" style={{ width: 100 }}>Qty</th><th className="r" style={{ width: 130 }}>Rate (PKR)</th><th className="wcol" style={{ width: 120 }}>Batch</th><th className="wcol" style={{ width: 150 }}>Printed expiry</th><th className="r" style={{ width: 120 }}>Amount</th><th style={{ width: 44 }} /></tr></thead>
+    <table className={`tbl mb-2 ${showW ? '' : 'hide-w'}`}><thead><tr><th>Product</th><th className="r" style={{ width: 100 }}>Qty</th><th className="r" style={{ width: 130 }}>Rate (PKR)</th><th className="wcol" style={{ width: 120 }}>Batch</th><th className="wcol" style={{ width: 150 }}>Printed expiry</th><th className="r" style={{ width: 140 }}>Total (PKR)</th><th style={{ width: 44 }} /></tr></thead>
       <tbody>{L.map((l, i) => { const pr = prods.data?.find((p) => p.id === l.productId); return <tr key={i}><td><Sel value={l.productId || ''} onChange={(e) => void pick(i, Number(e.target.value))}><option value="">Select…</option>{prods.data?.map((p) => <option key={p.id} value={p.id}>{p.name} — {qty(p.qty)} in stock</option>)}</Sel></td>
-        <td><Inp type="number" min={0} step="any" value={l.qty} style={Number(l.qty) > (pr ? pr.qty + own(l.productId) : Infinity) ? { borderColor: '#DC2626' } : undefined} onChange={(e) => set(i, { qty: e.target.value })} /></td><td><Inp type="number" min={0} step="0.01" value={l.rate} onChange={(e) => set(i, { rate: e.target.value })} /></td>
-        <td className="wcol"><Inp value={l.batch} onChange={(e) => set(i, { batch: e.target.value })} /></td><td className="wcol"><Inp type="date" value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} /></td><td className="r font-semibold">{rs(amt(l))}</td>
+        <td><Inp type="number" min={0} step="any" value={l.qty} style={Number(l.qty) > (pr ? pr.qty + own(l.productId) : Infinity) ? { borderColor: '#DC2626' } : undefined} onChange={(e) => setL(L.map((x, k) => (k === i ? { ...x, ...onQty(x, e.target.value) } : x)))} /></td><td><Inp type="number" min={0} step="any" value={l.rate} onChange={(e) => setL(L.map((x, k) => (k === i ? { ...x, ...onRate(x, e.target.value) } : x)))} /></td>
+        <td className="wcol"><Inp value={l.batch} onChange={(e) => set(i, { batch: e.target.value })} /></td><td className="wcol"><Inp type="date" value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} /></td><td><Inp type="number" min={0} step="any" className="text-right font-semibold" value={amountText(l)} placeholder="Total" onChange={(e) => setL(L.map((x, k) => (k === i ? { ...x, ...onTotal(x, e.target.value) } : x)))} /></td>
         <td>{L.length > 1 && <Btn sm aria-label="Remove" onClick={() => setL(L.filter((_, k) => k !== i))}><Trash2 size={14} /></Btn>}</td></tr>; })}</tbody></table>
     <Btn sm onClick={() => setL([...L, { productId: 0, qty: '', rate: '', batch: '', expiry: '' }])}><Plus size={14} />Add line</Btn>
     {bad && <div className="text-sm text-red-600 mt-2">Quantity is more than the stock in the Trade warehouse.</div>}
