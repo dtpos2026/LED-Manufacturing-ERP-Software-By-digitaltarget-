@@ -35,3 +35,14 @@ describe('Profit & Loss shows production costs carried into stock on their own l
     expect(pl.grossExpenses).toBe(300); expect(pl.absorbed).toBe(500); expect(pl.totalExpenses).toBe(-200); expect(pl.netProfit).toBe(200);
   });
 });
+
+describe('upgrade keeps the full screens for an existing business', () => {
+  it('a database that already has entries starts in Featured mode; an empty one in Complimentary; the choice is then never changed', () => {
+    const old = mk(); call(old, 'auth:setup', { username: 'owner', fullName: 'O', password: 'StrongPass1' }); call(old, 'demo:load');
+    old.db.prepare("DELETE FROM app_meta WHERE key='ui_mode'").run();          // as if upgraded from a version before the modes existed
+    expect(call(old, 'settings:get').data.uiMode).toBe('featured');
+    call(old, 'settings:saveMode', { mode: 'simple' }); expect(call(old, 'settings:get').data.uiMode).toBe('simple');   // the person's own choice wins
+    const fresh = mk(); call(fresh, 'auth:setup', { username: 'owner', fullName: 'O', password: 'StrongPass1' });
+    expect(call(fresh, 'settings:get').data.uiMode).toBe('simple'); call(fresh, 'demo:load'); expect(call(fresh, 'settings:get').data.uiMode).toBe('simple');
+  });
+});

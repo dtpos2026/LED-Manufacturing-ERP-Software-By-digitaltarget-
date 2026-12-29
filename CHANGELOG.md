@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.4
+- Upgrading an existing business (a computer that already has entries) now keeps **Featured mode**, so Journal entry, General ledger, Day book, Trial balance and the other screens stay where they were. Only a new, empty installation starts in Complimentary mode. The person can still switch any time in Settings > Software mode, and that choice is never overridden.
+
 ## 1.7.3
 - Item lines (purchase and sale): type the **Total** and the price per piece is worked out automatically, with decimals (3 pieces for 1,000 = 333.3333 each, total stays exactly 1,000.00). Typing the price still works out the total; changing the quantity keeps the price per piece. Printed documents show the extra decimals only when a price has them.
 - Party statements / ledgers: fixed a real error. When an invoice that already had receipts (or payments) was edited to a different customer (or supplier), those receipts/payments stayed on the old party's statement. They now move to the new party and both statements stay correct.

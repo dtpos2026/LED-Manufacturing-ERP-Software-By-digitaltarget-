@@ -19,11 +19,12 @@ import * as AB from '../services/autobackup';
 import { readSheetFile, writeXlsx, toCsv } from '../services/spreadsheet';
 import { SPECS, isKind, templateSheets, runImport, type Kind } from '../services/importer';
 import { randomUUID } from 'node:crypto';
-import { dispatch, registry, type Env, type DispatchResult } from './registry';
+import { dispatch, registry, ensureUiMode, type Env, type DispatchResult } from './registry';
 
 interface Opts { dbPath: string; migrationsDir: string; closeDb: () => void }
 
 export function registerIpc(db: Db, opts: Opts): void {
+  ensureUiMode(db);   // upgrades of an existing business keep Featured mode; a new empty install starts Complimentary
   let session: Session | null = null;
   const cfg: LIC.CloudConfig = cloudConfig;
   // The licence key is stored encrypted with the OS (Windows DPAPI). If encryption is unavailable we refuse to store it rather than keep it in plain text.

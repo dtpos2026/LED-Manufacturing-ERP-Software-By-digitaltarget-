@@ -17,6 +17,16 @@ import * as LIC from '../services/license';
 import * as MT from '../services/maintenance';
 import { loadDemo } from '../services/demo';
 
+/**
+ * The first time the software starts after the Complimentary/Featured modes were introduced, a computer that already has business data keeps the full
+ * (Featured) screens it was using; only a new, empty installation starts in Complimentary mode. The choice is saved once and never changed again here.
+ */
+export function ensureUiMode(db: Db): void {
+  if (one(db, "SELECT 1 FROM app_meta WHERE key='ui_mode'")) return;
+  const hasData = !!one(db, 'SELECT 1 FROM journal_entries LIMIT 1');
+  run(db, "INSERT OR IGNORE INTO app_meta(key,value) VALUES ('ui_mode', ?)", hasData ? 'featured' : 'simple');
+}
+
 export interface Env { db: Db; session: Session | null; setSession(s: Session | null): void; license?: { info(): LIC.LicenseInfo; resetPending(): number; consumeReset(): void; activate(key: string, ctx: Ctx): Promise<LIC.LicenseInfo>; refresh(): Promise<unknown> } }
 type Fn = (e: Env, p: any, ctx: Ctx) => unknown;
 interface Entry { perm: string | null; write: boolean; fn: Fn }
@@ -36,7 +46,7 @@ const printPrefs = (db: Db) => { try { return PrintPrefs.parse(JSON.parse(one<an
 /** Every channel the renderer can call. `perm` is enforced here, in the main process, never in the UI. */
 export const registry: Record<string, Entry> = {
   // --- session ---
-  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.7.3', developer: 'Digital Target - Software & Technologies' })),
+  'app:info': R(null, () => ({ name: 'LED Bulb Manufacturing ERP', version: '1.7.4', developer: 'Digital Target - Software & Technologies' })),
   /** Who can sign in on this computer (names only, never secrets): the sign-in screen shows them so the person picks theirs and types only the password. */
   'auth:users': R(null, (e) => auth.signInChoices(e.db)),
   'auth:status': R(null, (e) => ({ needsSetup: auth.needsSetup(e.db), defaultAccount: auth.defaultInUse(e.db), resetAvailable: (e.license?.resetPending() ?? 0) > 0, owners: (e.license?.resetPending() ?? 0) > 0 ? auth.ownerNames(e.db) : [], session: e.session })),
@@ -57,6 +67,7 @@ export const registry: Record<string, Entry> = {
   // --- settings ---
   'settings:get': R(null, ({ db }) => {
     const row = one<any>(db, 'SELECT name, tagline, address, phone, email, ntn, logo_path logo, currency, terms_en termsEn, terms_ur termsUr, invoice_footer_lang footerLang, backup_reminder_days reminderDays, theme_json themeJson FROM company_settings WHERE id=1')!;
+    ensureUiMode(db);
     const m = Object.fromEntries(all<any>(db, "SELECT key, value FROM app_meta WHERE key IN ('plan_name','plan_price','show_warranty','ui_mode')").map((r) => [r.key, r.value]));
     return { ...row, showWarranty: m.show_warranty !== '0', uiMode: m.ui_mode === 'featured' ? 'featured' : 'simple', plan: m.plan_name ? { name: m.plan_name, price: Number(m.plan_price ?? 0) } : null };
   }),
