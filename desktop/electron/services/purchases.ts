@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { appliedCredits, withDue } from './dues';
 import type { Db } from '../db/database';
-import { AppError, Ctx, capMoney, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, stockIn, stockOut, warehouseId, cashAccount, today, ISO_DATE } from './core';
+import { AppError, Ctx, capMoney, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, cancelForEdit, stockIn, stockOut, warehouseId, cashAccount, today, ISO_DATE } from './core';
 
 const Method = z.enum(['CASH', 'BANK', 'CREDIT']);
 const PurchaseIn = z.object({
@@ -109,18 +110,18 @@ export function updatePurchase(db: Db, ctx: Ctx, id: number, input: unknown): nu
     }
     const c2 = cur(); stockDelta += c2.qty * c2.avg_cost - v0;
   }
-  const jr = reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.invoice_no}`);
+  const jr = cancelForEdit(db, ctx, old.journal_entry_id, `Edited ${old.invoice_no}`);
   run(db, 'DELETE FROM purchase_items WHERE invoice_id=?', id);
   run(db, 'UPDATE purchase_invoices SET supplier_invoice_ref=?, supplier_id=?, invoice_date=?, subtotal=?, freight=?, total=?, paid_amount=?, payment_method=?, bank_account_id=?, payment_status=?, notes=? WHERE id=?',
     p.supplierRef ?? null, p.supplierId, date, subtotal, p.freight, total, p.paid + later, p.paid > 0 ? p.method : old.payment_method === 'CREDIT' ? 'CREDIT' : old.payment_method, p.bankAccountId ?? null, status(p.paid + later, total), p.notes ?? null, id);
   postBody(db, ctx, id, old.invoice_no, p, date, lines, total, false);
   // Books moved by (new total - old total); stock moved by stockDelta. Any rounding / fully-consumed difference is booked visibly, never hidden.
   const diff = Math.round((total - old.total) - stockDelta);
-  if (diff !== 0) postJournal(db, ctx, { date: today(), description: `Cost variance on edit of ${old.invoice_no}`, refType: 'PURCHASE', refId: id, lines: [{ account: '5300', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }, { account: '1200', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }] });
+  if (diff !== 0) postJournal(db, ctx, { date, description: `Cost variance on edit of ${old.invoice_no}`, refType: 'PURCHASE', refId: id, lines: [{ account: '5300', debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0 }, { account: '1200', debit: diff < 0 ? -diff : 0, credit: diff > 0 ? diff : 0 }] });
   if (old.supplier_id !== p.supplierId) {
     // Payments already made against this invoice move to the new supplier: their entries are re-posted on the new supplier's account, so both statements stay correct.
     for (const r of all<any>(db, "SELECT * FROM payments WHERE purchase_invoice_id=? AND status='POSTED'", id)) {
-      reverseJournal(db, ctx, r.journal_entry_id, today(), `Invoice ${old.invoice_no} moved to another supplier`);
+      cancelForEdit(db, ctx, r.journal_entry_id, `Invoice ${old.invoice_no} moved to another supplier`);
       const pj = postJournal(db, ctx, { date: r.voucher_date, description: `Payment ${r.voucher_no}`, refType: 'PAYMENT', refId: r.id, lines: [{ account: '2000', debit: r.amount, party: { type: 'SUPPLIER', id: p.supplierId } }, { account: cashAccount(db, r.method, r.bank_account_id), credit: r.amount }] });
       run(db, 'UPDATE payments SET supplier_id=?, journal_entry_id=? WHERE id=?', p.supplierId, pj, r.id);
     }
@@ -130,13 +131,14 @@ export function updatePurchase(db: Db, ctx: Ctx, id: number, input: unknown): nu
 }
 
 export function listPurchases(db: Db, from?: string, to?: string, supplierId?: number) {
-  return all(db, `SELECT p.*, s.name supplier_name FROM purchase_invoices p JOIN suppliers s ON s.id=p.supplier_id WHERE (? IS NULL OR p.invoice_date>=?) AND (? IS NULL OR p.invoice_date<=?) AND (? IS NULL OR p.supplier_id=?) ORDER BY p.invoice_date DESC, p.id DESC`, from ?? null, from ?? null, to ?? null, to ?? null, supplierId ?? null, supplierId ?? null);
+  const cr = appliedCredits(db, 'SUPPLIER', supplierId);
+  return all<any>(db, `SELECT p.*, s.name supplier_name FROM purchase_invoices p JOIN suppliers s ON s.id=p.supplier_id WHERE (? IS NULL OR p.invoice_date>=?) AND (? IS NULL OR p.invoice_date<=?) AND (? IS NULL OR p.supplier_id=?) ORDER BY p.invoice_date DESC, p.id DESC`, from ?? null, from ?? null, to ?? null, to ?? null, supplierId ?? null, supplierId ?? null).map((r) => withDue(r, cr));
 }
 export function getPurchase(db: Db, id: number) {
   const h = one<any>(db, 'SELECT p.*, s.name supplier_name FROM purchase_invoices p JOIN suppliers s ON s.id=p.supplier_id WHERE p.id=?', id);
   if (!h) return null;
   const later = one<{ v: number }>(db, "SELECT COALESCE(SUM(amount),0) v FROM payments WHERE purchase_invoice_id=? AND status='POSTED'", id)!.v;
-  return { ...h, later_paid: later, lines: all(db, 'SELECT l.*, i.name, i.sku, i.unit FROM purchase_items l JOIN items i ON i.id=l.item_id WHERE l.invoice_id=?', id) };
+  return { ...withDue(h, appliedCredits(db, 'SUPPLIER', h.supplier_id)), later_paid: later, lines: all(db, 'SELECT l.*, i.name, i.sku, i.unit FROM purchase_items l JOIN items i ON i.id=l.item_id WHERE l.invoice_id=?', id) };
 }
 
 /** Controlled reversal: stock leaves again, journal is mirrored, invoice flagged REVERSED. Nothing is deleted. */
@@ -196,7 +198,7 @@ export function updateVoucher(db: Db, ctx: Ctx, kind: 'PAYMENT' | 'RECEIPT', id:
   const invTable = pay ? 'purchase_invoices' : 'sales_invoices', invParty = pay ? 'supplier_id' : 'customer_id';
   if (old[invCol]) applyToInvoice(db, invTable, old[invCol], invParty, old[partyCol], old.amount, -1);
   if (v.invoiceId) applyToInvoice(db, invTable, v.invoiceId, invParty, v.partyId, v.amount, 1);
-  reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.voucher_no}`);
+  cancelForEdit(db, ctx, old.journal_entry_id, `Edited ${old.voucher_no}`);
   run(db, `UPDATE ${t} SET voucher_date=?, ${partyCol}=?, ${invCol}=?, amount=?, method=?, bank_account_id=?, notes=? WHERE id=?`, date, v.partyId, v.invoiceId ?? null, v.amount, v.method, v.bankAccountId ?? null, v.notes ?? null, id);
   const cash = cashAccount(db, v.method, v.bankAccountId);
   const j = pay
@@ -243,7 +245,7 @@ export function updateExpense(db: Db, ctx: Ctx, id: number, input: unknown): num
   if (!old || old.status !== 'POSTED') throw new AppError('NOT_EDITABLE', 'Only a posted expense can be edited');
   const acc = one<any>(db, "SELECT id, type FROM accounts WHERE code=? AND is_active=1", e.accountCode);
   if (!acc || acc.type !== 'EXPENSE') throw new AppError('BAD_ACCOUNT', 'Choose an expense account');
-  reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.expense_no}`);
+  cancelForEdit(db, ctx, old.journal_entry_id, `Edited ${old.expense_no}`);
   run(db, 'UPDATE expenses SET expense_date=?, account_id=?, amount=?, payment_method=?, bank_account_id=?, description=? WHERE id=?', date, acc.id, e.amount, e.method, e.bankAccountId ?? null, e.description ?? null, id);
   const j = postJournal(db, ctx, { date, description: `Expense ${old.expense_no}${e.description ? ' - ' + e.description : ''}`, refType: 'EXPENSE', refId: id, lines: [{ account: acc.id, debit: e.amount }, { account: cashAccount(db, e.method, e.bankAccountId), credit: e.amount }] });
   run(db, 'UPDATE expenses SET journal_entry_id=? WHERE id=?', j, id);

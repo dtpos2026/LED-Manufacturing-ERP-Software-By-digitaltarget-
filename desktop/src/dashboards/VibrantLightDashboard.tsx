@@ -12,8 +12,8 @@ const KpiCard = ({ label, value, fmt, change, icon: Icon, bars, i }: any) => (
   <Reveal i={i}><div className="card lift flex items-center gap-4 px-4 py-3 h-[90px]">
     <span className="h-[56px] w-[56px] rounded-full grid place-items-center text-white shrink-0" style={{ background: 'radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--primary) 70%, white), var(--primary) 60%, color-mix(in srgb, var(--primary) 70%, black))', boxShadow: '0 6px 14px color-mix(in srgb, var(--primary) 40%, transparent)' }}><Icon size={28} strokeWidth={2.2} /></span>
     <div className="min-w-0"><div className="text-[16px] whitespace-nowrap">{label}</div><div className="text-[23px] font-extrabold leading-tight whitespace-nowrap"><CountUp value={value} format={fmt} /></div>
-      {change != null && <div className="text-emerald-600 font-bold flex items-center gap-1 text-[16px]"><ArrowUp size={15} strokeWidth={3} />{change >= 0 ? '+' : ''}{change}%</div>}</div>
-    <MiniBars values={bars} color="var(--primary)" /></div></Reveal>
+      {change != null && <div className={`${change >= 0 ? 'text-emerald-600' : 'text-red-600'} font-bold flex items-center gap-1 text-[16px]`}><ArrowUp size={15} strokeWidth={3} className={change < 0 ? 'rotate-180' : ''} />{change >= 0 ? '+' : ''}{change}%</div>}</div>
+    {bars && <MiniBars values={bars} color="var(--primary)"  />}</div></Reveal>
 );
 
 function WarehouseCard({ title, to, children, i }: { title: string; to: string; children: React.ReactNode; i: number }) {
@@ -43,9 +43,9 @@ export default function VibrantLightDashboard() {
     <Reveal><h1 className="page-title flex items-center gap-3 text-[25px] font-extrabold mb-2"><BarChart3 size={30} style={{ color: 'var(--primary)' }} strokeWidth={3} />Dashboard Overview</h1></Reveal>
     <div className="grid grid-cols-4 gap-4 mb-2.5">
       <KpiCard i={0} label="Today's Sales" value={s.todaySales / 100} fmt={(n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK')} change={s.salesChangePct} icon={ShoppingCart} bars={lastN(s.salesTrend.map((d) => d.amount))} />
-      <KpiCard i={1} label="Today's Purchases" value={s.todayPurchases / 100} fmt={(n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK')} change={s.purchasesChangePct} icon={ShoppingCart} bars={[3, 5, 8, 11]} />
-      <KpiCard i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} change={s.productionToday ? 5 : null} icon={Factory} bars={lastN(s.productionTrend.map((d) => d.units))} />
-      <KpiCard i={3} label="Net Cash Balance" value={s.cashBalance / 100} fmt={(n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK')} change={s.cashBalance ? 15 : null} icon={Wallet} bars={[3, 5, 7, 11]} />
+      <KpiCard i={1} label="Today's Purchases" value={s.todayPurchases / 100} fmt={(n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK')} change={s.purchasesChangePct} icon={ShoppingCart} bars={null} />
+      <KpiCard i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} change={null} icon={Factory} bars={lastN(s.productionTrend.map((d) => d.units))} />
+      <KpiCard i={3} label="Net Cash Balance" value={s.cashBalance / 100} fmt={(n: number) => 'PKR ' + Math.round(n).toLocaleString('en-PK')} change={null} icon={Wallet} bars={null} />
     </div>
     <ProductionStrip s={s} reload={reload} />
     <div className="grid grid-cols-2 gap-4 mb-2.5">

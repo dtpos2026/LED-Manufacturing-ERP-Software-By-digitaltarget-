@@ -4,7 +4,7 @@ import { app, BrowserWindow, shell, session } from 'electron';
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
 import path from 'node:path';
-import { openDb, migrate } from './db/database';
+import { openDb, copyBeforeUpdate, migrate } from './db/database';
 import { registerIpc } from './ipc';
 import { fitZoom } from './zoom';
 
@@ -61,6 +61,7 @@ app.whenReady().then(() => {
 
   const dbPath = path.join(app.getPath('userData'), 'data', 'erp.db');
   const db = openDb(dbPath);
+  copyBeforeUpdate(db, migrationsDir, path.dirname(dbPath));
   migrate(db, migrationsDir);
   registerIpc(db, { dbPath, migrationsDir, closeDb: () => db.close() });
   createWindow();

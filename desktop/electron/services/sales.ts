@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { appliedCredits, withDue } from './dues';
 import type { Db } from '../db/database';
-import { AppError, Ctx, capMoney, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, stockIn, stockOut, stockQty, warehouseId, cashAccount, today, ISO_DATE } from './core';
+import { AppError, Ctx, capMoney, all, one, run, lastId, nextNo, audit, postJournal, reverseJournal, cancelForEdit, stockIn, stockOut, stockQty, warehouseId, cashAccount, today, ISO_DATE } from './core';
 
 const status = (paid: number, total: number) => (paid <= 0 ? 'UNPAID' : paid >= total ? 'PAID' : 'PARTIAL');
 
@@ -45,13 +46,13 @@ export function createSale(db: Db, ctx: Ctx, input: unknown): number {
   return id;
 }
 
-export const listSales = (db: Db, from?: string, to?: string, customerId?: number) => all(db, `SELECT s.*, c.name customer_name FROM sales_invoices s JOIN customers c ON c.id=s.customer_id WHERE (? IS NULL OR s.invoice_date>=?) AND (? IS NULL OR s.invoice_date<=?) AND (? IS NULL OR s.customer_id=?) ORDER BY s.invoice_date DESC, s.id DESC`, from ?? null, from ?? null, to ?? null, to ?? null, customerId ?? null, customerId ?? null);
+export const listSales = (db: Db, from?: string, to?: string, customerId?: number) => { const cr = appliedCredits(db, 'CUSTOMER', customerId); return all<any>(db, `SELECT s.*, c.name customer_name FROM sales_invoices s JOIN customers c ON c.id=s.customer_id WHERE (? IS NULL OR s.invoice_date>=?) AND (? IS NULL OR s.invoice_date<=?) AND (? IS NULL OR s.customer_id=?) ORDER BY s.invoice_date DESC, s.id DESC`, from ?? null, from ?? null, to ?? null, to ?? null, customerId ?? null, customerId ?? null).map((r) => withDue(r, cr)); };
 export function getSale(db: Db, id: number) {
   const h = one<any>(db, 'SELECT s.*, c.name customer_name, c.phone customer_phone, c.address customer_address FROM sales_invoices s JOIN customers c ON c.id=s.customer_id WHERE s.id=?', id);
   if (!h) return null;
   const lines = all<any>(db, 'SELECT l.*, i.name, i.sku, i.unit, (SELECT COALESCE(SUM(r.qty),0) FROM sales_return_items r JOIN sales_returns sr ON sr.id=r.return_id WHERE sr.original_invoice_id=l.invoice_id AND r.product_item_id=l.product_item_id AND sr.approval_status<>\'REJECTED\') returned_qty FROM sales_items l JOIN items i ON i.id=l.product_item_id WHERE l.invoice_id=?', id);
   const later = one<{ v: number }>(db, "SELECT COALESCE(SUM(amount),0) v FROM receipts WHERE sales_invoice_id=? AND status='POSTED'", id)!.v;
-  return { ...h, later_paid: later, lines, company: one(db, 'SELECT * FROM company_settings WHERE id=1') };
+  return { ...withDue(h, appliedCredits(db, 'CUSTOMER', h.customer_id)), later_paid: later, lines, company: one(db, 'SELECT * FROM company_settings WHERE id=1') };
 }
 
 /**
@@ -71,7 +72,7 @@ export function updateSale(db: Db, ctx: Ctx, id: number, input: unknown): number
   if (s.paid > 0 && s.method === 'CREDIT') throw new AppError('METHOD', 'Choose Cash or Bank for the paid amount');
   const wh = warehouseId(db, 'TRADE');
   for (const l of all<any>(db, 'SELECT * FROM sales_items WHERE invoice_id=?', id)) stockIn(db, { date, wh, item: l.product_item_id, qty: l.qty, unitCost: l.unit_cost, refType: 'REVERSAL', refId: id, batch: l.batch_no, note: `Reversal of ${old.invoice_no}` });
-  reverseJournal(db, ctx, old.journal_entry_id, today(), `Edited ${old.invoice_no}`);
+  cancelForEdit(db, ctx, old.journal_entry_id, `Edited ${old.invoice_no}`);
   run(db, 'DELETE FROM sales_items WHERE invoice_id=?', id);
   let cogs = 0;
   for (const l of s.lines) {
@@ -91,7 +92,7 @@ export function updateSale(db: Db, ctx: Ctx, id: number, input: unknown): number
   if (old.customer_id !== s.customerId) {
     // Receipts already taken against this invoice move to the new customer: their entries are re-posted on the new customer's account, so both statements stay correct.
     for (const r of all<any>(db, "SELECT * FROM receipts WHERE sales_invoice_id=? AND status='POSTED'", id)) {
-      reverseJournal(db, ctx, r.journal_entry_id, today(), `Invoice ${old.invoice_no} moved to another customer`);
+      cancelForEdit(db, ctx, r.journal_entry_id, `Invoice ${old.invoice_no} moved to another customer`);
       const rj = postJournal(db, ctx, { date: r.voucher_date, description: `Receipt ${r.voucher_no}`, refType: 'RECEIPT', refId: r.id, lines: [{ account: cashAccount(db, r.method, r.bank_account_id), debit: r.amount }, { account: '1100', credit: r.amount, party }] });
       run(db, 'UPDATE receipts SET customer_id=?, journal_entry_id=? WHERE id=?', s.customerId, rj, r.id);
     }

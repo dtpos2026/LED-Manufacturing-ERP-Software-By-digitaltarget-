@@ -50,7 +50,7 @@ export function dashboardSummary(db: Db, todayIso: string = localIso(), range: D
   const rec = one<{ total: number; parties: number }>(db, `SELECT COALESCE(SUM(balance),0) total, COUNT(*) parties FROM customer_balances WHERE balance > 0`);
   const pay = one<{ total: number; parties: number }>(db, `SELECT COALESCE(SUM(balance),0) total, COUNT(*) parties FROM supplier_balances WHERE balance > 0`);
   const cash = one<{ v: number }>(db, `SELECT COALESCE(SUM(l.debit - l.credit),0) v FROM journal_entry_lines l
-    JOIN journal_entries e ON e.id=l.entry_id AND e.is_posted=1 JOIN accounts a ON a.id=l.account_id WHERE a.code IN ('1000','1010')`).v;
+    JOIN journal_entries e ON e.id=l.entry_id AND e.is_posted=1 JOIN accounts a ON a.id=l.account_id WHERE (a.code IN ('1000','1010') OR a.id IN (SELECT gl_account_id FROM bank_accounts))`).v;
 
   // ---- production analysis: what was made, what was sold, what is on the shelf, and whether the stock ledger agrees with the production records ----
   const rg = [days[0], todayIso];

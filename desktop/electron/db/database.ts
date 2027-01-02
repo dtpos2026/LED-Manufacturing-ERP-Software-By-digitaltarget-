@@ -42,3 +42,14 @@ export function migrate(db: Db, dir: string): string[] {
   }
   return applied;
 }
+
+/** Before an update changes the database of an existing business, keep a full copy next to it (only when there is something to apply). */
+export function copyBeforeUpdate(db: Db, dir: string, folder: string): string | null {
+  const names = db.prepare("SELECT 1 FROM sqlite_master WHERE name='schema_migrations'").get() ? (db.prepare('SELECT name FROM schema_migrations').all() as { name: string }[]).map((r) => r.name) : [];
+  const next = fs.readdirSync(dir).filter((n) => n.endsWith('.sql') && !names.includes(n)).sort();
+  if (!names.length || !next.length) return null;
+  const file = path.join(folder, `before-update-${next[next.length - 1].slice(0, 3)}.db`);
+  if (fs.existsSync(file)) return file;
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  return file;
+}

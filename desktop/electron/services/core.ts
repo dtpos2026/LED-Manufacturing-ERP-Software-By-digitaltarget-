@@ -79,6 +79,9 @@ export function reverseJournal(db: Db, ctx: Ctx, entryId: number, date: string, 
   return id;
 }
 
+/** Cancels an entry because its document was corrected: dated like the entry it cancels, so the month it belongs to shows only the corrected figures. */
+export const cancelForEdit = (db: Db, ctx: Ctx, entryId: number, reason: string): number => reverseJournal(db, ctx, entryId, one<any>(db, 'SELECT entry_date d FROM journal_entries WHERE id=?', entryId)?.d ?? today(), reason);
+
 // ---- stock ----
 export const stockQty = (db: Db, wh: number, item: number): number => one<{ q: number }>(db, 'SELECT COALESCE(SUM(qty_in - qty_out),0) q FROM stock_transactions WHERE warehouse_id=? AND item_id=?', wh, item)!.q;
 export const avgCost = (db: Db, wh: number, item: number): number => one<{ avg_cost: number }>(db, 'SELECT avg_cost FROM stock_cost WHERE warehouse_id=? AND item_id=?', wh, item)?.avg_cost ?? 0;

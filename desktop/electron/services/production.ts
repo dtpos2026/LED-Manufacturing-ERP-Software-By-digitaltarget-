@@ -82,7 +82,7 @@ export function reverseProduction(db: Db, ctx: Ctx, id: number, reason: string, 
 export function updateProduction(db: Db, ctx: Ctx, id: number, input: unknown): number {
   const o = one<any>(db, 'SELECT * FROM production_orders WHERE id=?', id);
   if (!o || o.status !== 'COMPLETED') throw new AppError('NOT_EDITABLE', 'Only a completed run can be edited');
-  reverseProduction(db, ctx, id, `Edited ${o.order_no}`);
+  reverseProduction(db, ctx, id, `Edited ${o.order_no}`, o.production_date);
   const nid = createProduction(db, ctx, { ...(input as object), notes: `Correction of ${o.order_no}${(input as any)?.notes ? ' - ' + (input as any).notes : ''}`.slice(0, 300) });
   audit(db, ctx, 'production.edit', 'production_orders', id, { replacedBy: nid }); return nid;
 }

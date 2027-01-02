@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.6
+- Invoice dues: money received or paid without choosing an invoice (and sales-return credit) is now applied to the oldest unpaid invoice automatically, so Sales & Invoices, Customers and the dashboard show the same outstanding. Existing payments are covered too; nothing has to be re-entered. "Receive payment" can now also be recorded against one chosen invoice.
+- Profit & Loss: labour / overhead / freight that the BOM put into the cost of the bulbs, but that was never entered as an expense, is no longer counted as profit. It is shown as a note and as a liability in the balance sheet. Entering it later does not deduct it twice.
+- Correcting a document of an earlier month no longer shows it twice in that month. Entries written by older versions are re-dated on update (a full copy of the data is kept first as `before-update-006.db`).
+- Dashboard: cash balance includes every bank account; invented percentages and bars removed; a fall is shown as a fall.
+- Reports: reversed documents are listed but not added up; the sales report is after invoice discount; the purchase report shows the total with freight; advances have their own column.
+- Closing: "Received" and "Paid" include cash taken or paid with the invoice itself. Closings saved earlier keep their old figures until the period is closed again.
+- Tests: after every random operation the same figure on different screens is compared.
+
 ## 1.7.5
 - Dates: new entries, reversals and corrections now use the date on the computer's own clock. Before, between midnight and 5 am in Pakistan they were dated one day early (UTC). The dashboard already did this; now the whole software does.
 - Safety: an amount larger than PKR 100 billion (almost always an extra zero in quantity or price) is refused with a clear message instead of being stored; very large numbers stop being exact.

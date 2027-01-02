@@ -12,8 +12,8 @@ const KpiCard = ({ label, value, fmt, change, icon: Icon, bars, i }: any) => (
   <Reveal i={i}><div className="card lift flex items-center gap-4 px-5 py-2.5 h-[80px] border-l-[5px]" style={{ borderLeftColor: 'var(--primary)' }}>
     <Icon size={44} strokeWidth={1.6} className="shrink-0" />
     <div className="min-w-0"><div className="text-[15px] whitespace-nowrap">{label}</div><div className="text-[25px] font-extrabold leading-tight whitespace-nowrap"><CountUp value={value} format={fmt} /></div>
-      {change != null && <div className="font-semibold flex items-center gap-1 text-[15px]" style={{ color: '#3DDC84' }}><ArrowUp size={14} strokeWidth={3} />{change >= 0 ? '+' : ''}{change}%</div>}</div>
-    <MiniBars values={bars} color="#4a4a4a" /></div></Reveal>
+      {change != null && <div className="font-semibold flex items-center gap-1 text-[15px]" style={{ color: change >= 0 ? '#3DDC84' : '#FF6B6B' }}><ArrowUp size={14} strokeWidth={3} className={change < 0 ? 'rotate-180' : ''} />{change >= 0 ? '+' : ''}{change}%</div>}</div>
+    {bars && <MiniBars values={bars} color="#4a4a4a"  />}</div></Reveal>
 );
 
 function Warehouse({ title, sub, to, children, i }: { title: string; sub: string; to: string; children: React.ReactNode; i: number }) {
@@ -47,9 +47,9 @@ export default function VibrantDarkDashboard() {
       </div></div></Reveal>
     <div className="grid grid-cols-4 gap-4 mb-2.5">
       <KpiCard i={0} label="Today's Sales" value={s.todaySales / 100} fmt={pk} change={s.salesChangePct} icon={ShoppingCart} bars={lastN(s.salesTrend.map((d) => d.amount))} />
-      <KpiCard i={1} label="Today's Purchases" value={s.todayPurchases / 100} fmt={pk} change={s.purchasesChangePct} icon={ShoppingBasket} bars={[4, 6, 8, 11]} />
-      <KpiCard i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} change={s.productionToday ? 5 : null} icon={Factory} bars={lastN(s.productionTrend.map((d) => d.units))} />
-      <KpiCard i={3} label="Net Cash Balance" value={s.cashBalance / 100} fmt={pk} change={s.cashBalance ? 15 : null} icon={Wallet} bars={[4, 5, 8, 11]} />
+      <KpiCard i={1} label="Today's Purchases" value={s.todayPurchases / 100} fmt={pk} change={s.purchasesChangePct} icon={ShoppingBasket} bars={null} />
+      <KpiCard i={2} label="Production Today" value={s.productionToday} fmt={(n: number) => `${num(Math.round(n))} Units`} change={null} icon={Factory} bars={lastN(s.productionTrend.map((d) => d.units))} />
+      <KpiCard i={3} label="Net Cash Balance" value={s.cashBalance / 100} fmt={pk} change={null} icon={Wallet} bars={null} />
     </div>
     <ProductionStrip s={s} reload={reload} />
     <div className="grid grid-cols-2 gap-4 mb-2.5">

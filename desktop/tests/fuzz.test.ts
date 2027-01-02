@@ -9,6 +9,7 @@ import * as S from '../electron/services/sales';
 import * as M from '../electron/services/production';
 import * as P from '../electron/services/parties';
 import * as A from '../electron/services/accounting';
+import { dashboardSummary } from '../electron/services/dashboard';
 import * as MT from '../electron/services/maintenance';
 
 /** Thousands of random business actions (including edits, reversals and deletes); after EVERY action the whole-software audit must stay clean. */
@@ -40,10 +41,10 @@ describe('random operations never break the books', () => {
       ['editProduction', () => { const o = one<any>(db, "SELECT id, product_item_id p FROM production_orders WHERE status='COMPLETED' ORDER BY RANDOM() LIMIT 1"); if (o) M.updateProduction(db, SYSTEM, o.id, { productId: o.p, qty: int(1, 60), freight: int(0, 300), other: 0 }); }],
       ['reverseProduction', () => { const i = ids("SELECT id FROM production_orders WHERE status='COMPLETED' ORDER BY RANDOM() LIMIT 1")[0]; if (i) M.reverseProduction(db, SYSTEM, i, 'fuzz'); }],
       ['deleteProduction', () => { const i = ids('SELECT id FROM production_orders ORDER BY RANDOM() LIMIT 1')[0]; if (i) MT.deleteDoc(db, SYSTEM, 'production', i); }],
-      ['sale', () => { const p = one<any>(db, "SELECT item_id id FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code='TRADE' AND qty>=1 ORDER BY RANDOM() LIMIT 1"); if (!p) return; const q = one<any>(db, "SELECT qty FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code='TRADE' AND item_id=?", p.id).qty; S.createSale(db, SYSTEM, { customerId: pick(custs), discount: 0, lines: [{ productId: p.id, qty: Math.max(1, Math.floor(q * rnd())), rate: int(100, 90000) + pick([0, 0, 0.3333, 0.5, 0.6667]) }] }); }],
+      ['sale', () => { const p = one<any>(db, "SELECT item_id id FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code='TRADE' AND qty>=1 ORDER BY RANDOM() LIMIT 1"); if (!p) return; const q = one<any>(db, "SELECT qty FROM stock_cost c JOIN warehouses w ON w.id=c.warehouse_id WHERE w.code='TRADE' AND item_id=?", p.id).qty; const paid = int(0, 2) ? 0 : 50; S.createSale(db, SYSTEM, { customerId: pick(custs), date: pick([undefined, undefined, '2025-03-10', '2025-04-15']), discount: int(0, 2) ? 0 : int(1, 50), paid, method: paid ? 'CASH' : 'CREDIT', lines: [{ productId: p.id, qty: Math.max(1, Math.floor(q * rnd())), rate: int(100, 90000) + pick([0, 0, 0.3333, 0.5, 0.6667]) }] }); }],
       ['editSale', () => { const i = one<any>(db, "SELECT id FROM sales_invoices WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (!i) return; const d = S.getSale(db, i.id)!; const f = int(0, 1) ? 1 : 0.5; S.updateSale(db, SYSTEM, i.id, { customerId: pick(custs), date: d.invoice_date, discount: 0, paid: 0, method: 'CREDIT', lines: d.lines.map((l: any) => ({ productId: l.product_item_id, qty: Math.max(1, Math.floor(l.qty * f)), rate: Math.round(l.rate * pick([1, 1.1, 0.9])), discount: 0 })) }); }],
       ['salesReturn', () => { const i = one<any>(db, "SELECT id FROM sales_invoices WHERE status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (!i) return; const d = S.getSale(db, i.id)!; const l = d.lines[0]; const left = l.qty - (l.returned_qty ?? 0); if (left >= 1) S.createReturn(db, SYSTEM, { invoiceId: i.id, reason: 'fuzz', lines: [{ productId: l.product_item_id, qty: Math.max(1, Math.floor(left * rnd())) }] }); }],
-      ['expense', () => B.createExpense(db, SYSTEM, { accountCode: pick(['6100', '6200', '6300']), amount: int(100, 90000), method: 'CASH' })],
+      ['expense', () => B.createExpense(db, SYSTEM, { accountCode: pick(['6000', '6100', '6200', '6300', '6400']), amount: int(100, 90000), method: 'CASH', date: pick([undefined, '2025-03-09', '2025-04-20']) })],
       ['editExpense', () => { const e = one<any>(db, "SELECT e.id, a.code FROM expenses e JOIN accounts a ON a.id=e.account_id WHERE e.status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (e) B.updateExpense(db, SYSTEM, e.id, { accountCode: pick(['6100', '6200', '6300']), amount: int(100, 90000), method: pick(['CASH', 'BANK']) }); }],
       ['journal', () => { const a = int(100, 50000); A.manualJournal(db, SYSTEM, { date: '2026-12-01', description: 'fz', lines: [{ accountCode: '1000', debit: a }, { accountCode: '3000', credit: a }] }); }],
       ['editJournal', () => { const e = one<any>(db, "SELECT id FROM journal_entries WHERE ref_type='MANUAL' AND status='POSTED' ORDER BY RANDOM() LIMIT 1"); if (e) { const a = int(100, 50000); A.updateManualJournal(db, SYSTEM, e.id, { date: '2026-12-02', description: 'fz2', lines: [{ accountCode: '1000', debit: a }, { accountCode: '3100', credit: a }] }); } }],
@@ -75,6 +76,26 @@ describe('random operations never break the books', () => {
         const due = one<any>(db, `SELECT COALESCE(SUM(total-paid_amount),0) v FROM ${tbl} WHERE ${col}=? AND status='POSTED'`, id).v, onAcc = one<any>(db, `SELECT COALESCE(SUM(amount),0) v FROM ${vt} WHERE ${vcol}=? AND status='POSTED' AND ${tbl === 'sales_invoices' ? 'sales_invoice_id' : 'purchase_invoice_id'} IS NULL`, id).v;
         const opening = one<any>(db, `SELECT COALESCE(SUM(${kind === 'SUPPLIER' ? 'l.credit - l.debit' : 'l.debit - l.credit'}),0) v FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.party_type=? AND l.party_id=? AND e.is_posted=1 AND e.ref_type='OPENING'`, kind, id).v;
         if (L.closing !== opening + due - onAcc) throw new Error(`After step ${n} (${name}) [${log.slice(-6).join(' > ')}]: ${kind} ${id} statement closing ${L.closing} != opening ${opening} + still due ${due} - on account ${onAcc}`);
+      }
+      // the dues shown on the invoice lists add up to what the party owes, and no invoice is over-settled
+      for (const [kind, rows, pid] of [['CUSTOMER', S.listSales(db), 'customer_id'], ['SUPPLIER', B.listPurchases(db), 'supplier_id']] as const) for (const id of kind === 'CUSTOMER' ? custs : sups) {
+        const mine = (rows as any[]).filter((r) => r[pid] === id && r.status === 'POSTED'), shown = mine.reduce((s, r) => s + r.due, 0), raw = mine.reduce((s, r) => s + r.total - r.paid_amount, 0), bal = P.partyLedger(db, kind, id).closing;
+        if (shown !== Math.min(raw, Math.max(0, bal)) || mine.some((r) => r.due < 0 || r.applied < 0)) throw new Error(`After step ${n} (${name}): ${kind} ${id} invoices show ${shown} due but the party owes ${bal} (unlinked ${raw})`);
+      }
+      // profit: cost put into bulbs is never income, and the P&L and the balance sheet show the same profit
+      const pl = A.profitAndLoss(db, '2000-01-01', '2999-12-31'), bs = A.balanceSheet(db, '2999-12-31');
+      if (pl.totalExpenses < 0 || pl.netProfit > pl.grossProfit || pl.netProfit !== bs.currentEarnings || !bs.balanced) throw new Error(`After step ${n} (${name}): P&L gross ${pl.grossProfit}, charged ${pl.totalExpenses}, net ${pl.netProfit}, balance sheet ${bs.currentEarnings}`);
+      // the same figure on two screens is the same figure: reports, closing, dashboard, books, and every past month on its own
+      const same = (what: string, a: number, b: number) => { if (a !== b) throw new Error(`After step ${n} (${name}) [${log.slice(-4).join(' > ')}]: ${what}: ${a} vs ${b}`); };
+      const q = (sql: string, ...p: any[]) => Number(one<any>(db, sql, ...p)?.v ?? 0), live = (rows: any[]) => rows.filter((r) => r.status === 'POSTED'), add = (rows: any[], k: string) => rows.reduce((s, r) => s + r[k], 0);
+      const F = ['2000-01-01', '2999-12-31'] as const, close = MT.periodFigures(db, ...F), sr = live(A.salesReport(db, ...F)), dash = dashboardSummary(db);
+      same('sales report vs invoices', add(sr, 'amount'), add(live(S.listSales(db)), 'total')); same('sales report profit', add(sr, 'profit'), add(live(S.listSales(db)), 'total') - add(live(S.listSales(db)), 'cogs'));
+      same('purchase report vs invoices', add(live(A.purchaseReport(db, ...F)), 'total'), add(live(B.listPurchases(db)), 'total')); same('closing sales', close.sales, add(sr, 'amount'));
+      same('dashboard cash vs cash and banks', dash.cashBalance, close.cash + close.bank); same('dashboard receivable vs report', dash.receivables.total, add(A.receivablesReport(db) as any[], 'balance')); same('closing receivable', close.receivables, dash.receivables.total); same('closing payable', close.payables, dash.payables.total);
+      same('profit: closing vs P&L', close.netProfit, pl.netProfit); same('money in and out vs cash books', close.cash + close.bank, close.received - close.paid - close.expenses + q("SELECT SUM(l.debit-l.credit) v FROM journal_entry_lines l JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id WHERE e.ref_type IN ('OPENING','MANUAL','SALE_RETURN') AND (a.code IN ('1000','1010') OR a.id IN (SELECT gl_account_id FROM bank_accounts))"));
+      for (const m of ['2025-03', '2025-04']) {   // closed months in the past: corrections made today must not show twice there
+        same(`${m} sales in the P&L vs its invoices`, A.profitAndLoss(db, m + '-01', m + '-31').revenue.find((r) => r.code === '4000')?.amount ?? 0, q("SELECT SUM(total) v FROM sales_invoices WHERE substr(invoice_date,1,7)=?", m));
+        same(`${m} expenses in the P&L vs the list`, A.profitAndLoss(db, m + '-01', m + '-31').grossExpenses, q("SELECT SUM(amount) v FROM expenses WHERE substr(expense_date,1,7)=?", m));
       }
       if (bad.length) throw new Error(`After step ${n} (${name}) [${log.slice(-6).join(' > ')}]: ${bad.map((c) => c.title + ': ' + c.rows.slice(0, 2).join(' | ')).join(' || ')}`);
     }

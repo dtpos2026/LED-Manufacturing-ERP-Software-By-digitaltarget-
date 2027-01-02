@@ -36,8 +36,8 @@ describe('accounting reports', () => {
     expect(pl.costOfSales.find((c) => c.code === '5000')!.amount).toBe(18150);
     expect(pl.costOfSales.find((c) => c.code === '5100')!.amount).toBe(605);
     expect(pl.costOfSales.find((c) => c.code === '5200')!.amount).toBe(205);
-    // 5400 is the contra for labour/overhead capitalised into stock; real labour is expensed via 6000 when paid.
-    expect(pl.netProfit).toBe(30000 - 18150 - 605 - 205 - (3000 - 20000));
+    // 20000 of labour is inside the bulbs' cost with no Labour Expense entered: that is a liability, not profit. Utilities (3000) are charged in full.
+    expect(pl.unrecorded).toBe(20000); expect(pl.netProfit).toBe(30000 - 18150 - 605 - 205 - 3000);
     const bs = balanceSheet(db); expect(bs.balanced).toBe(true);
     expect(inventoryValuation(db).length).toBeGreaterThan(0);
     expect(salesReport(db, '2000-01-01', '2999-12-31')[0].profit).toBeGreaterThan(0);

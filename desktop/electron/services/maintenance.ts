@@ -18,11 +18,15 @@ export function periodFigures(db: Db, from: string, to: string): Snapshot {
     purchases: n(db, "SELECT SUM(total) v FROM purchase_invoices WHERE status='POSTED' AND invoice_date BETWEEN ? AND ?", from, to),
     production: n(db, "SELECT SUM(qty_produced) v FROM production_orders WHERE status='COMPLETED' AND production_date BETWEEN ? AND ?", from, to),
     expenses: n(db, "SELECT SUM(amount) v FROM expenses WHERE status='POSTED' AND expense_date BETWEEN ? AND ?", from, to),
-    received: n(db, "SELECT SUM(amount) v FROM receipts WHERE status='POSTED' AND voucher_date BETWEEN ? AND ?", from, to),
-    paid: n(db, "SELECT SUM(amount) v FROM payments WHERE status='POSTED' AND voucher_date BETWEEN ? AND ?", from, to),
+    received: n(db, "SELECT SUM(amount) v FROM receipts WHERE status='POSTED' AND voucher_date BETWEEN ? AND ?", from, to)
+      // plus the cash taken with the invoice itself (what it records as paid, less its own vouchers)
+      + n(db, "SELECT SUM(i.paid_amount - COALESCE((SELECT SUM(amount) FROM receipts v WHERE v.sales_invoice_id=i.id AND v.status='POSTED'),0)) v FROM sales_invoices i WHERE i.status='POSTED' AND i.invoice_date BETWEEN ? AND ?", from, to),
+    paid: n(db, "SELECT SUM(amount) v FROM payments WHERE status='POSTED' AND voucher_date BETWEEN ? AND ?", from, to)
+      // plus the cash taken with the invoice itself (what it records as paid, less its own vouchers)
+      + n(db, "SELECT SUM(i.paid_amount - COALESCE((SELECT SUM(amount) FROM payments v WHERE v.purchase_invoice_id=i.id AND v.status='POSTED'),0)) v FROM purchase_invoices i WHERE i.status='POSTED' AND i.invoice_date BETWEEN ? AND ?", from, to),
     grossProfit: pl.grossProfit, netProfit: pl.netProfit,
     cash: bal("a.code='1000'"), bank: bal("a.code='1010' OR a.id IN (SELECT gl_account_id FROM bank_accounts)"),
-    receivables: n(db, 'SELECT SUM(balance) v FROM customer_balances'), payables: n(db, 'SELECT SUM(balance) v FROM supplier_balances'),
+    receivables: n(db, 'SELECT SUM(balance) v FROM customer_balances WHERE balance>0'), payables: n(db, 'SELECT SUM(balance) v FROM supplier_balances WHERE balance>0'),
     stockValue: Math.round(n(db, 'SELECT SUM(qty*avg_cost) v FROM stock_cost')),
   };
 }

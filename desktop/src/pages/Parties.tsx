@@ -16,10 +16,10 @@ export default function Parties({ kind }: { kind: Kind }) {
   const [q, setQ] = useState(''); const dq = useDebounced(q);
   const list = useQuery<Party[]>(`${ch}:list`, { q: dq, all: true });
   const [edit, setEdit] = useState<Partial<Party> | null>(null); const [ledger, setLedger] = useState<Party | null>(null);
-  const rows = list.data ?? [], total = rows.reduce((s, r) => s + r.balance, 0);
+  const rows = list.data ?? [], total = rows.reduce((s, r) => s + Math.max(0, r.balance), 0), adv = rows.reduce((s, r) => s + Math.max(0, -r.balance), 0);
   return (<>
     <PageTitle title={sup ? 'Suppliers' : 'Customers'} sub={sup ? 'Who we buy from and what we owe them.' : 'Who we sell to and what they owe us.'} />
-    <div className="grid grid-cols-3 gap-4 mb-4"><Stat label={sup ? 'Total payable' : 'Total receivable'} value={'PKR ' + rs(total)} tone={total > 0 ? 'red' : undefined} /><Stat label="Active" value={rows.filter((r) => r.is_active).length} /><Stat label="With balance" value={rows.filter((r) => r.balance !== 0).length} /></div>
+    <div className="grid grid-cols-3 gap-4 mb-4"><Stat label={sup ? 'Total payable' : 'Total receivable'} value={'PKR ' + rs(total)} tone={total > 0 ? 'red' : undefined} />{adv > 0 ? <Stat label={sup ? 'Advance paid' : 'Advance received'} value={'PKR ' + rs(adv)} tone="green" /> : <Stat label="Active" value={rows.filter((r) => r.is_active).length} />}<Stat label="With balance" value={rows.filter((r) => r.balance !== 0).length} /></div>
     <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search name, code, phone" /><div className="flex-1" />{can('parties.manage') && <ImportButton kind={sup ? 'suppliers' : 'customers'} label={sup ? 'Suppliers' : 'Customers'} onDone={list.reload} />}<Btn kind="primary" onClick={() => setEdit({})}><Plus size={16} />New {sup ? 'supplier' : 'customer'}</Btn></Toolbar>
     {list.error ? <div className="text-red-600">{list.error}</div> : <Table<Party> rows={rows} empty={list.loading ? 'Loading…' : 'Nothing here yet. Add the first one.'} cols={[
       { h: 'Code', k: 'code', w: 90 }, { h: 'Name', r: (r) => <b>{r.name}</b> }, { h: 'Phone', r: (r) => r.phone ?? '' }, { h: sup ? 'Address' : 'City', r: (r) => (sup ? r.address : r.city) ?? '' },

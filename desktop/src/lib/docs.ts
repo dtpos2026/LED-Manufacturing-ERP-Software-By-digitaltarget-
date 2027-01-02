@@ -58,23 +58,23 @@ export function saleInvoiceHtml(s: any, co: Company, look: Look, o: { showWarran
   const a = ink(look), w = o.showWarranty !== false, lang = o.lang ?? 'both', lines: any[] = s.lines ?? [];
   const head = ['#', 'Description', ...(w ? ['Batch', 'Expiry'] : []), 'Qty', 'Rate', 'Amount'];
   const rows = lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td>${w ? `<td>${esc(l.batch_no ?? '')}</td><td>${l.printed_expiry_date ? esc(longDate(l.printed_expiry_date)) : ''}</td>` : ''}<td class="r">${qtyF(l.qty)}</td><td class="r">${rateF(l.rate)}</td><td class="r">${money(l.amount)}</td></tr>`).join('');
-  const bal = (s.total ?? 0) - (s.paid_amount ?? 0);
+  const bal = (s.total ?? 0) - (s.settled ?? s.paid_amount ?? 0);
   const terms = (s.terms_snapshot_en || s.terms_snapshot_ur) ? `<div class="terms"><b>Terms &amp; Conditions</b>${lang !== 'ur' && s.terms_snapshot_en ? `<div>${nl(s.terms_snapshot_en)}</div>` : ''}${lang !== 'en' && s.terms_snapshot_ur ? `<div class="ur">${nl(s.terms_snapshot_ur)}</div>` : ''}</div>` : '';
   const body = `<div class="pg">${header(co, 'SALES INVOICE', s.invoice_no, longDate(s.invoice_date), s.status === 'REVERSED' ? '<div class="rev">REVERSED</div>' : '')}
   <div class="boxes"><div class="box"><div class="lb">Bill to</div><div class="bn">${esc(s.customer_name)}</div>${[s.customer_phone, s.customer_address].filter(Boolean).map(esc).join('<br>')}</div>
-  <div class="box" style="max-width:230px"><div class="lb">Payment</div><div class="bn">${bal <= 0 ? 'PAID' : s.paid_amount > 0 ? 'PARTIAL' : 'UNPAID'}</div>Balance due: <b>Rs ${money(bal)}</b></div></div>
+  <div class="box" style="max-width:230px"><div class="lb">Payment</div><div class="bn">${bal <= 0 ? 'PAID' : (s.settled ?? s.paid_amount) > 0 ? 'PARTIAL' : 'UNPAID'}</div>Balance due: <b>Rs ${money(bal)}</b></div></div>
   <table class="it"><thead><tr>${head.map((h, i) => `<th class="${i >= head.length - 3 ? 'r' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
-  <div class="tot"><table><tr><td>Subtotal</td><td class="r">${money(s.subtotal)}</td></tr>${s.discount > 0 ? `<tr><td>Discount</td><td class="r">-${money(s.discount)}</td></tr>` : ''}<tr class="g"><td>Total (PKR)</td><td class="r">${money(s.total)}</td></tr><tr><td>Received</td><td class="r">${money(s.paid_amount)}</td></tr><tr class="b"><td>Balance due</td><td class="r">${money(bal)}</td></tr></table></div>
+  <div class="tot"><table><tr><td>Subtotal</td><td class="r">${money(s.subtotal)}</td></tr>${s.discount > 0 ? `<tr><td>Discount</td><td class="r">-${money(s.discount)}</td></tr>` : ''}<tr class="g"><td>Total (PKR)</td><td class="r">${money(s.total)}</td></tr><tr><td>Received</td><td class="r">${money(s.settled ?? s.paid_amount)}</td></tr><tr class="b"><td>Balance due</td><td class="r">${money(bal)}</td></tr></table></div>
   ${terms}<div class="sig"><div>Customer signature</div><div>Authorised signature</div></div>${footer(co)}</div>`;
   return wrap('Invoice ' + s.invoice_no, A4_CSS(a), body, look);
 }
 export function purchaseInvoiceHtml(d: any, co: Company, look: Look): string {
-  const a = ink(look), lines: any[] = d.lines ?? [], due = (d.total ?? 0) - (d.paid_amount ?? 0);
+  const a = ink(look), lines: any[] = d.lines ?? [], due = (d.total ?? 0) - (d.settled ?? d.paid_amount ?? 0);
   const rows = lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td class="r">${qtyF(l.qty)} ${esc(l.unit)}</td><td class="r">${rateF(l.rate)}</td><td class="r">${money(l.amount)}</td><td class="r">${money(l.freight_alloc)}</td><td class="r">${money(Math.round((l.amount + l.freight_alloc) / (l.qty || 1)))}</td></tr>`).join('');
   const body = `<div class="pg">${header(co, 'PURCHASE INVOICE', d.invoice_no, longDate(d.invoice_date), d.status === 'REVERSED' ? '<div class="rev">REVERSED</div>' : '')}
   <div class="boxes"><div class="box"><div class="lb">Supplier</div><div class="bn">${esc(d.supplier_name)}</div></div><div class="box" style="max-width:230px"><div class="lb">Payment</div><div class="bn">${esc(String(d.payment_status ?? '').replace(/_/g, ' '))}</div>Due: <b>Rs ${money(due)}</b></div></div>
   <table class="it"><thead><tr><th>#</th><th>Material</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th><th class="r">Freight share</th><th class="r">Landed / unit</th></tr></thead><tbody>${rows}</tbody></table>
-  <div class="tot"><table><tr><td>Subtotal</td><td class="r">${money(d.subtotal)}</td></tr><tr><td>Freight</td><td class="r">${money(d.freight)}</td></tr><tr class="g"><td>Total (PKR)</td><td class="r">${money(d.total)}</td></tr><tr><td>Paid</td><td class="r">${money(d.paid_amount)}</td></tr><tr class="b"><td>Due</td><td class="r">${money(due)}</td></tr></table></div>
+  <div class="tot"><table><tr><td>Subtotal</td><td class="r">${money(d.subtotal)}</td></tr><tr><td>Freight</td><td class="r">${money(d.freight)}</td></tr><tr class="g"><td>Total (PKR)</td><td class="r">${money(d.total)}</td></tr><tr><td>Paid</td><td class="r">${money(d.settled ?? d.paid_amount)}</td></tr><tr class="b"><td>Due</td><td class="r">${money(due)}</td></tr></table></div>
   <div class="sig"><div>Prepared by</div><div>Authorised signature</div></div>${footer(co)}</div>`;
   return wrap('Purchase ' + d.invoice_no, A4_CSS(a), body, look);
 }
@@ -111,9 +111,9 @@ export const RECEIPT_TEMPLATES = [{ id: 1, name: 'Classic', hint: 'Typewriter st
 interface RcOpt { template: number; width: '80' | '58'; bw: boolean; accent: string; note: string; showLogo: boolean }
 export function receiptHtml(s: any, co: Company, o: RcOpt): string {
   const N = o.width === '58', W = N ? 219 : 302, f = N ? 10.5 : 12, a = o.bw ? '#000' : o.accent, logo = o.showLogo ? cleanLogo(co.logo) : '', lines: any[] = s.lines ?? [];
-  const bal = (s.total ?? 0) - (s.paid_amount ?? 0), when = `${longDate(s.invoice_date)} ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  const bal = (s.total ?? 0) - (s.settled ?? s.paid_amount ?? 0), when = `${longDate(s.invoice_date)} ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
   const info = [co.address, co.phone && 'Tel: ' + co.phone, co.ntn && 'NTN: ' + co.ntn].filter(Boolean).map(esc).join('<br>');
-  const tot = (big: string) => `${s.discount > 0 ? `<div class="row"><span>Subtotal</span><span>${money(s.subtotal)}</span></div><div class="row"><span>Discount</span><span>-${money(s.discount)}</span></div>` : ''}${big}<div class="row"><span>Paid</span><span>${money(s.paid_amount)}</span></div>${bal > 0 ? `<div class="row b"><span>Balance due</span><span>${money(bal)}</span></div>` : bal < 0 ? `<div class="row"><span>Change</span><span>${money(-bal)}</span></div>` : ''}`;
+  const tot = (big: string) => `${s.discount > 0 ? `<div class="row"><span>Subtotal</span><span>${money(s.subtotal)}</span></div><div class="row"><span>Discount</span><span>-${money(s.discount)}</span></div>` : ''}${big}<div class="row"><span>Paid</span><span>${money(s.settled ?? s.paid_amount)}</span></div>${bal > 0 ? `<div class="row b"><span>Balance due</span><span>${money(bal)}</span></div>` : bal < 0 ? `<div class="row"><span>Change</span><span>${money(-bal)}</span></div>` : ''}`;
   const cust = s.customer_name && !/^walk/i.test(s.customer_name) ? `<div>Customer: ${esc(s.customer_name)}</div>` : '';
   const base = `body{width:${W}px;margin:0 auto;padding:${N ? 6 : 8}px ${N ? 6 : 9}px 10px;font-size:${f}px;line-height:1.35}.c{text-align:center}.row{display:flex;justify-content:space-between;gap:6px}.b{font-weight:700}.lg{display:block;margin:0 auto 4px;max-height:${N ? 44 : 56}px;max-width:${N ? 150 : 200}px;object-fit:contain}.cr{margin-top:8px;text-align:center;font-size:${f - 2.5}px;color:#444}`;
   let css = '', body = '';
