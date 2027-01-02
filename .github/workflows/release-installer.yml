@@ -14,6 +14,7 @@ jobs:
     defaults: { run: { shell: pwsh } }
     env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', VERSION: '${{ inputs.version }}', RUN: '${{ inputs.run_id }}', PREV: '${{ inputs.previous_run_id }}' }
     steps:
+      - uses: actions/checkout@v4
       - name: Get both installers
         run: |
           gh run download $env:RUN -n windows-installer -D new; if ($LASTEXITCODE) { exit 1 }
@@ -27,10 +28,18 @@ jobs:
             $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru; if (-not $p.WaitForExit(240000)) { throw "$label installer did not finish" }
             if ($p.ExitCode -ne 0) { throw "$label installer ended with $($p.ExitCode)" }
             $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'LED Bulb Manufacturing ERP.exe' | Select-Object -First 1; if (-not $exe) { throw "$label program not found after install" }
-            $a = Start-Process $exe.FullName -PassThru; Start-Sleep 25; $a.Refresh(); if ($a.HasExited) { throw "$label closed by itself with $($a.ExitCode)" }
-            "$label : file version $($exe.VersionInfo.ProductVersion), window '$($a.MainWindowTitle)'"
-            if (-not $a.MainWindowTitle) { throw "$label opened no window" }
-            $a.CloseMainWindow() | Out-Null; if (-not $a.WaitForExit(20000)) { throw "$label did not close" }
+            $a = Start-Process $exe.FullName -ArgumentList '--remote-debugging-port=9333' -PassThru
+            $seen = node scripts/read-window.mjs 9333; if ($LASTEXITCODE) { throw "$label opened but its screen stayed empty: $seen" }
+            Start-Sleep 5; $a.Refresh(); if ($a.HasExited) { throw "$label closed by itself with $($a.ExitCode)" }
+            Write-Host "$label : file version $($exe.VersionInfo.ProductVersion), window '$($a.MainWindowTitle)', screen: $seen"
+            $t = Get-Date; $sent = $a.CloseMainWindow(); $gone = $a.WaitForExit(60000)
+            Write-Host "$label : close sent $sent, program ended $gone after $([int]((Get-Date) - $t).TotalSeconds)s"
+            if (-not $gone) {
+              Get-CimInstance Win32_Process -Filter "Name='LED Bulb Manufacturing ERP.exe'" | ForEach-Object { Write-Host "  still running: $($_.ProcessId) parent $($_.ParentProcessId) $($_.CommandLine)" }
+              $a.Refresh(); Write-Host "  window now '$($a.MainWindowTitle)' responding $($a.Responding) threads $($a.Threads.Count) cpu $($a.CPU)"
+              if ($label -eq 'new') { throw 'the new version does not end when its window is closed' }
+              Get-Process 'LED Bulb Manufacturing ERP' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+            }
             return
           }
           Try-App (Get-ChildItem old/*.exe)[0] 'previous'

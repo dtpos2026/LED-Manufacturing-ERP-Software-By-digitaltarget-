@@ -1,0 +1,4 @@
+// Reads what the open window really shows, over the debugging port given at start.
+const port = process.argv[2]; let out = '';
+for (let i = 0; i < 40; i++) { try { const p = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page'); if (p) { out = await new Promise((ok, no) => { const w = new WebSocket(p.webSocketDebuggerUrl); w.onerror = () => no(new Error('ws')); w.onopen = () => w.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: 'document.body.innerText' } })); w.onmessage = (m) => { ok(JSON.parse(m.data).result?.result?.value ?? ''); w.close(); }; }); if (out.trim().length > 30) break; } } catch { /* not ready yet */ } await new Promise((r) => setTimeout(r, 1000)); }
+console.log(out.replace(/\s+/g, ' ').slice(0, 300)); process.exit(out.trim().length > 30 ? 0 : 1);
