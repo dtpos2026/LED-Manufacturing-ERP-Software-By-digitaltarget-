@@ -1,0 +1,50 @@
+name: Release installer
+# Started by hand only. Takes the installer that "Desktop build" already made, tries it on Windows (install the previous version, update over it, open it),
+# and only if that works puts it on the Releases page as a direct download.
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'Version, e.g. 1.7.6', required: true }
+      run_id: { description: 'Desktop build run of this version', required: true }
+      previous_run_id: { description: 'Desktop build run of the version to update from', required: true }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', VERSION: '${{ inputs.version }}', RUN: '${{ inputs.run_id }}', PREV: '${{ inputs.previous_run_id }}' }
+    steps:
+      - name: Get both installers
+        run: |
+          gh run download $env:RUN -n windows-installer -D new; if ($LASTEXITCODE) { exit 1 }
+          gh run download $env:PREV -n windows-installer -D old; if ($LASTEXITCODE) { exit 1 }
+          if (-not (Test-Path "new/LED-Bulb-ERP-Setup-$env:VERSION.exe")) { throw "The build is not version $env:VERSION" }
+          Get-ChildItem new, old | Format-Table Name, Length
+      - name: Install the previous version, update over it, open both
+        timeout-minutes: 12
+        run: |
+          function Try-App($setup, $label) {
+            $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru; if (-not $p.WaitForExit(240000)) { throw "$label installer did not finish" }
+            if ($p.ExitCode -ne 0) { throw "$label installer ended with $($p.ExitCode)" }
+            $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'LED Bulb Manufacturing ERP.exe' | Select-Object -First 1; if (-not $exe) { throw "$label program not found after install" }
+            $a = Start-Process $exe.FullName -PassThru; Start-Sleep 25; $a.Refresh(); if ($a.HasExited) { throw "$label closed by itself with $($a.ExitCode)" }
+            "$label : file version $($exe.VersionInfo.ProductVersion), window '$($a.MainWindowTitle)'"
+            if (-not $a.MainWindowTitle) { throw "$label opened no window" }
+            $a.CloseMainWindow() | Out-Null; if (-not $a.WaitForExit(20000)) { throw "$label did not close" }
+            return
+          }
+          Try-App (Get-ChildItem old/*.exe)[0] 'previous'
+          $db = Get-ChildItem $env:APPDATA -Recurse -Filter erp.db | Select-Object -First 1; if (-not $db) { throw 'no database was made' }
+          $check = "const{DatabaseSync:D}=require('node:sqlite');const d=new D(process.argv[1],{readOnly:true});console.log(d.prepare('SELECT name FROM schema_migrations ORDER BY name').all().map(r=>r.name).join(' '),d.prepare('PRAGMA integrity_check').get().integrity_check)"
+          $before = node -e $check $db.FullName; "before: $before"
+          Try-App (Get-ChildItem new/*.exe)[0] 'new'
+          $after = node -e $check $db.FullName; "after: $after"
+          if ($before -match '006_' -or $after -notmatch '006_edit_dates.sql ok$') { throw 'the database was not updated as expected' }
+          if (-not (Test-Path (Join-Path $db.DirectoryName 'before-update-006.db'))) { throw 'no safety copy before the update' }
+          'safety copy: made'
+      - name: Publish the download
+        run: |
+          $sha = gh api "repos/$env:GH_REPO/actions/runs/$env:RUN" --jq .head_sha; if ($LASTEXITCODE) { exit 1 }
+          $f = "new/LED-Bulb-ERP-Setup-$env:VERSION.exe"; (Get-FileHash $f -Algorithm SHA256).Hash
+          gh release create "v$env:VERSION" $f --target $sha --title "LED Bulb ERP v$env:VERSION" --notes "Windows 10/11 (64-bit) installer. Take a backup in Settings before updating; your data is kept."
+          exit $LASTEXITCODE
