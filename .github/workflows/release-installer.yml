@@ -24,6 +24,7 @@ jobs:
       - name: Install the previous version, update over it, open both
         timeout-minutes: 12
         run: |
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
           function Try-App($setup, $label) {
             $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru; if (-not $p.WaitForExit(240000)) { throw "$label installer did not finish" }
             if ($p.ExitCode -ne 0) { throw "$label installer ended with $($p.ExitCode)" }
@@ -32,7 +33,9 @@ jobs:
             $seen = node scripts/read-window.mjs 9333; if ($LASTEXITCODE) { throw "$label opened but its screen stayed empty: $seen" }
             Start-Sleep 5; $a.Refresh(); if ($a.HasExited) { throw "$label closed by itself with $($a.ExitCode)" }
             Write-Host "$label : file version $($exe.VersionInfo.ProductVersion), window '$($a.MainWindowTitle)', screen: $seen"
-            $t = Get-Date; $sent = $a.CloseMainWindow(); $gone = $a.WaitForExit(60000)
+            $h = $a.MainWindowHandle; Write-Host "$label : window $h enabled $([W.U]::IsWindowEnabled($h)) visible $([W.U]::IsWindowVisible($h))"
+            $t = Get-Date; $sent = [W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)   # WM_CLOSE: what the X button sends
+            $gone = $a.WaitForExit(60000)
             Write-Host "$label : close sent $sent, program ended $gone after $([int]((Get-Date) - $t).TotalSeconds)s"
             if (-not $gone) {
               Get-CimInstance Win32_Process -Filter "Name='LED Bulb Manufacturing ERP.exe'" | ForEach-Object { Write-Host "  still running: $($_.ProcessId) parent $($_.ParentProcessId) $($_.CommandLine)" }
